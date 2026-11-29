@@ -76,6 +76,8 @@ type MaxScaleReconciler struct {
 	LogMaxScale     bool
 
 	PodExecutor pod.Executor
+
+	maxScalePodAliveFn func(ctx context.Context, req *requestMaxScale, podIndex int, pod *corev1.Pod) (bool, string)
 }
 
 type requestMaxScale struct {
@@ -136,6 +138,10 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		{
 			name:      "Suspend",
 			reconcile: r.reconcileSuspend,
+		},
+		{
+			name:      "Lost node Pods",
+			reconcile: r.reconcileLostNodePods,
 		},
 		{
 			name:      "Secret",

@@ -60,6 +60,9 @@ const (
 	// ReasonMaxScaleMonitorRestarted indicates that a MaxScale Pod has been restarted to discard a stale
 	// monitor topology that prevented any server from being promoted to Master.
 	ReasonMaxScaleMonitorRestarted = "MaxScaleMonitorRestarted"
+	// ReasonMaxScalePodForceDeleted indicates that a MaxScale Pod on a node that is no longer Ready has been
+	// force-deleted, so that its StatefulSet recreates it on another node.
+	ReasonMaxScalePodForceDeleted = "MaxScalePodForceDeleted"
 
 	// ReasonWebhookUpdateFailed indicates that the webhook configuration update failed.
 	ReasonWebhookUpdateFailed = "WebhookUpdateFailed"
