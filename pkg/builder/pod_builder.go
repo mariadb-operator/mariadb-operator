@@ -11,6 +11,7 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
 	kadapter "github.com/mariadb-operator/mariadb-operator/v26/pkg/kubernetes/adapter"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
+	"github.com/mariadb-operator/mariadb-operator/v26/pkg/version"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -264,7 +265,8 @@ func (b *Builder) maxscalePodTemplate(mxs *mariadbv1alpha1.MaxScale, annotations
 			WithLabels(selectorLabels).
 			Build()
 
-	securityContext, err := b.buildPodSecurityContextWithUserGroup(mxs.Spec.PodSecurityContext, maxscaleUser, maxscaleGroup)
+	user, group := maxscaleUserGroup(mxs.Spec.Image)
+	securityContext, err := b.buildPodSecurityContextWithUserGroup(mxs.Spec.PodSecurityContext, user, group)
 	if err != nil {
 		return nil, err
 	}
@@ -287,6 +289,27 @@ func (b *Builder) maxscalePodTemplate(mxs *mariadbv1alpha1.MaxScale, annotations
 			TopologySpreadConstraints:    kadapter.ToKubernetesSlice(mxs.Spec.TopologySpreadConstraints),
 		},
 	}, nil
+}
+
+// maxscaleLegacyImage reports whether a MaxScale image ships the 'maxscale' user as 998:996 and starts with
+// '-U maxscale'. MaxScale 23.08.6 changed the ids and no longer starts with '-U', as switching user requires root.
+// An image whose version cannot be inferred (e.g. one pinned by digest) is treated as legacy, which is what
+// previous operator versions assumed, so their Pod template stays unchanged.
+func maxscaleLegacyImage(image string) bool {
+	v, err := version.NewVersion(image)
+	if err != nil {
+		return true
+	}
+	newUserGroup, err := v.GreaterThanOrEqual(maxscaleUserGroupVersion)
+	return err != nil || !newUserGroup
+}
+
+// maxscaleUserGroup returns the uid and gid of the 'maxscale' user in the given MaxScale image.
+func maxscaleUserGroup(image string) (int64, int64) {
+	if maxscaleLegacyImage(image) {
+		return maxscaleLegacyUser, maxscaleLegacyGroup
+	}
+	return maxscaleUser, maxscaleGroup
 }
 
 func mariadbAffinity(mariadb *mariadbv1alpha1.MariaDB, opts ...mariadbPodOpt) *corev1.Affinity {

@@ -1174,33 +1174,103 @@ func TestMaxscalePodBuilder(t *testing.T) {
 		t.Fatalf("unexpected error getting discovery: %v", err)
 	}
 	builder := newTestBuilder(d)
-	mxs := &mariadbv1alpha1.MaxScale{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-maxscale-builder",
+	legacyArgs := []string{"--config", "/etc/config/maxscale.cnf", "-dU", "maxscale", "-l", "stdout"}
+	args := []string{"--config", "/etc/config/maxscale.cnf", "-d", "-l", "stdout"}
+
+	tests := []struct {
+		name      string
+		image     string
+		wantUser  int64
+		wantGroup int64
+		wantArgs  []string
+	}{
+		{
+			name:      "image without a version",
+			image:     "maxscale:test",
+			wantUser:  maxscaleLegacyUser,
+			wantGroup: maxscaleLegacyGroup,
+			wantArgs:  legacyArgs,
+		},
+		{
+			name:      "23.08.5",
+			image:     "docker-registry2.mariadb.com/mariadb/maxscale:23.08.5",
+			wantUser:  maxscaleLegacyUser,
+			wantGroup: maxscaleLegacyGroup,
+			wantArgs:  legacyArgs,
+		},
+		{
+			name:      "23.08.6",
+			image:     "docker-registry2.mariadb.com/mariadb/maxscale:23.08.6",
+			wantUser:  maxscaleUser,
+			wantGroup: maxscaleGroup,
+			wantArgs:  args,
+		},
+		{
+			name:      "23.08.13",
+			image:     "docker-registry2.mariadb.com/mariadb/maxscale:23.08.13",
+			wantUser:  maxscaleUser,
+			wantGroup: maxscaleGroup,
+			wantArgs:  args,
+		},
+		{
+			name:      "build suffix",
+			image:     "mariadb/maxscale:23.08.13-2",
+			wantUser:  maxscaleUser,
+			wantGroup: maxscaleGroup,
+			wantArgs:  args,
+		},
+		{
+			name:      "24.02",
+			image:     "docker-registry2.mariadb.com/mariadb/maxscale:24.02.4",
+			wantUser:  maxscaleUser,
+			wantGroup: maxscaleGroup,
+			wantArgs:  args,
+		},
+		{
+			name:      "pinned by digest",
+			image:     "docker-registry2.mariadb.com/mariadb/maxscale@sha256:3c4b5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a",
+			wantUser:  maxscaleLegacyUser,
+			wantGroup: maxscaleLegacyGroup,
+			wantArgs:  legacyArgs,
 		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mxs := &mariadbv1alpha1.MaxScale{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-maxscale-builder",
+				},
+				Spec: mariadbv1alpha1.MaxScaleSpec{
+					Image: tt.image,
+				},
+			}
 
-	podTpl, err := builder.maxscalePodTemplate(mxs, nil)
-	if err != nil {
-		t.Fatalf("unexpected error building MaxScale Pod template: %v", err)
-	}
+			podTpl, err := builder.maxscalePodTemplate(mxs, nil)
+			if err != nil {
+				t.Fatalf("unexpected error building MaxScale Pod template: %v", err)
+			}
+			if podTpl.Spec.SecurityContext == nil {
+				t.Fatal("expected podSecurityContext to have been set")
+			}
+			sc := ptr.Deref(podTpl.Spec.SecurityContext, corev1.PodSecurityContext{})
+			if got := ptr.Deref(sc.RunAsUser, 0); got != tt.wantUser {
+				t.Errorf("expected to run as user %d, got %d", tt.wantUser, got)
+			}
+			if got := ptr.Deref(sc.RunAsGroup, 0); got != tt.wantGroup {
+				t.Errorf("expected to run as group %d, got %d", tt.wantGroup, got)
+			}
+			if got := ptr.Deref(sc.FSGroup, 0); got != tt.wantGroup {
+				t.Errorf("expected fsGroup %d, got %d", tt.wantGroup, got)
+			}
 
-	if podTpl.Spec.SecurityContext == nil {
-		t.Error("expected podSecurityContext to have been set")
-	}
-	sc := ptr.Deref(podTpl.Spec.SecurityContext, corev1.PodSecurityContext{})
-	runAsUser := ptr.Deref(sc.RunAsUser, 0)
-	runAsGroup := ptr.Deref(sc.RunAsGroup, 0)
-	fsGroup := ptr.Deref(sc.FSGroup, 0)
-
-	if runAsUser != maxscaleUser {
-		t.Errorf("expected to run as maxscale user, got user: %d", runAsUser)
-	}
-	if runAsGroup != maxscaleGroup {
-		t.Errorf("expected to run as maxscale group, got group: %d", runAsGroup)
-	}
-	if fsGroup != maxscaleGroup {
-		t.Errorf("expected to run as maxscale fsGroup, got fsGroup: %d", fsGroup)
+			containers, err := builder.maxscaleContainers(mxs)
+			if err != nil {
+				t.Fatalf("unexpected error building MaxScale containers: %v", err)
+			}
+			if !reflect.DeepEqual(containers[0].Args, tt.wantArgs) {
+				t.Errorf("unexpected args, want: %v got: %v", tt.wantArgs, containers[0].Args)
+			}
+		})
 	}
 }
 

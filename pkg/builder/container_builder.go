@@ -153,18 +153,23 @@ func (b *Builder) maxscaleContainers(mxs *mariadbv1alpha1.MaxScale) ([]corev1.Co
 	if err != nil {
 		return nil, err
 	}
+	// The Pod already runs as the 'maxscale' user via its securityContext. Images from 23.08.6 on fail to start
+	// with '-U maxscale', as switching user requires root; older ones keep it so their Pod template is unchanged.
+	daemonArgs := []string{"-d"}
+	if maxscaleLegacyImage(mxs.Spec.Image) {
+		daemonArgs = []string{"-dU", "maxscale"}
+	}
 	command := command.NewCommand(
 		[]string{
 			"maxscale",
 		},
-		[]string{
-			"--config",
-			fmt.Sprintf("%s/%s", MaxscaleConfigMountPath, mxs.ConfigSecretKeyRef().Key),
-			"-dU",
-			"maxscale",
-			"-l",
-			"stdout",
-		},
+		append(
+			[]string{
+				"--config",
+				fmt.Sprintf("%s/%s", MaxscaleConfigMountPath, mxs.ConfigSecretKeyRef().Key),
+			},
+			append(daemonArgs, "-l", "stdout")...,
+		),
 	)
 
 	container.Name = MaxScaleContainerName
