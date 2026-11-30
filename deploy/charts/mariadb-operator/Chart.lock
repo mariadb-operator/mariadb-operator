@@ -1,6 +1,6 @@
 dependencies:
 - name: mariadb-operator-crds
   repository: file://../mariadb-operator-crds
-  version: 26.3.13
-digest: sha256:f4412f37fc32eb579134e9beabcdf2bc1287d2ef794144908e948145c9cf8d29
-generated: "2026-11-29T19:34:43.174322396+02:00"
+  version: 26.3.14
+digest: sha256:e12fa6c2cc15f3546ea50bad9f9ef729571d90ff48c6e881b0dca1edc545002d
+generated: "2026-11-30T06:40:19.435035461+02:00"
