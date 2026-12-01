@@ -80,6 +80,8 @@ spec:
 
 It is important to note that the `podMetadata` field supersedes the `inheritMetadata` field, therefore the labels and annotations provided in the former will override the ones in the latter.
 
+Pods created by mariadb-operator have `app.kubernetes.io/managed-by: mariadb-operator`, including MariaDB, MaxScale, exporter and Job Pods. You can use this label in a cluster-wide NetworkPolicy `podSelector` instead of enumerating Pod names or components. It is set by the operator even if `inheritMetadata` or `podMetadata` specifies another value; workload selectors are unchanged. On upgrade, Pod template changes may cause a rollout; Pods with a non-rolling update strategy or existing Job Pods only receive the label when recreated.
+
 ## `Service` metadata
 
 Provision dedicated metadata for `Services` in the `MariaDB` resources can be done via the `service`, `primaryService` and `secondaryService` fields:
