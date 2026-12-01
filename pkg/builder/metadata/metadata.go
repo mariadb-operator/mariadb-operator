@@ -2,6 +2,7 @@ package metadata
 
 import (
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -47,6 +48,12 @@ func (b *MetadataBuilder) WithLabels(labels map[string]string) *MetadataBuilder 
 	for k, v := range labels {
 		b.objMeta.Labels[k] = v
 	}
+	return b
+}
+
+// WithManagedByLabel marks operator-created Pods without changing workload selectors.
+func (b *MetadataBuilder) WithManagedByLabel() *MetadataBuilder {
+	b.objMeta.Labels[metadata.KubernetesManagedByLabel] = metadata.KubernetesManagedByValue
 	return b
 }
 
