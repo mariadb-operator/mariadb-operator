@@ -2,6 +2,7 @@ package test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	. "github.com/onsi/gomega"
@@ -11,6 +12,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 )
 
 var (
@@ -651,4 +653,75 @@ func TestCertControllerHelmStrategy(t *testing.T) {
 	Expect(deployment.Spec.Strategy.RollingUpdate).ToNot(BeNil())
 	Expect(deployment.Spec.Strategy.RollingUpdate.MaxSurge.String()).To(Equal("25%"))
 	Expect(deployment.Spec.Strategy.RollingUpdate.MaxUnavailable.String()).To(Equal("25%"))
+}
+
+func TestCertControllerHelmServiceAccount(t *testing.T) {
+	RegisterTestingT(t)
+	testCtx := t.Context()
+
+	render := func(opts *helm.Options, template string, out any) {
+		data := helm.RenderTemplateContext(t, testCtx, opts,
+			operatorHelmChartPath, operatorHelmReleaseName, []string{template})
+		helm.UnmarshalK8SYaml(t, data, out)
+	}
+	rbacSubjects := func(opts *helm.Options) []string {
+		data := helm.RenderTemplateContext(t, testCtx, opts,
+			operatorHelmChartPath, operatorHelmReleaseName, []string{"templates/cert-controller/rbac.yaml"})
+		var names []string
+		for _, doc := range strings.Split(data, "\n---") {
+			if !strings.Contains(doc, "kind: RoleBinding") && !strings.Contains(doc, "kind: ClusterRoleBinding") {
+				continue
+			}
+			var binding rbacv1.RoleBinding
+			helm.UnmarshalK8SYaml(t, doc, &binding)
+			for _, subject := range binding.Subjects {
+				names = append(names, subject.Name)
+			}
+		}
+		return names
+	}
+	newOpts := func(values map[string]string) *helm.Options {
+		return &helm.Options{
+			SetValues: values,
+			KubectlOptions: &k8s.KubectlOptions{
+				Namespace: operatorTestNamespace,
+			},
+		}
+	}
+
+	// Default name: the ServiceAccount, the Deployment and the bindings must agree.
+	opts := newOpts(nil)
+	var sa corev1.ServiceAccount
+	render(opts, "templates/cert-controller/serviceaccount.yaml", &sa)
+	Expect(sa.Name).To(Equal("mariadb-operator-cert-controller"))
+	var deployment appsv1.Deployment
+	render(opts, "templates/cert-controller/deployment.yaml", &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal(sa.Name))
+	Expect(rbacSubjects(opts)).To(Equal([]string{sa.Name, sa.Name}))
+
+	// Custom name is used as is.
+	opts = newOpts(map[string]string{"certController.serviceAccount.name": "custom-cert-controller-sa"})
+	sa = corev1.ServiceAccount{}
+	render(opts, "templates/cert-controller/serviceaccount.yaml", &sa)
+	Expect(sa.Name).To(Equal("custom-cert-controller-sa"))
+	deployment = appsv1.Deployment{}
+	render(opts, "templates/cert-controller/deployment.yaml", &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal("custom-cert-controller-sa"))
+	Expect(rbacSubjects(opts)).To(Equal([]string{"custom-cert-controller-sa", "custom-cert-controller-sa"}))
+
+	// When disabled, no ServiceAccount is rendered and the provided one is used.
+	opts = newOpts(map[string]string{
+		"certController.serviceAccount.enabled": `false`,
+		"certController.serviceAccount.name":    "existing-sa",
+	})
+	testOperatorHelmTemplates(t, testCtx, opts, nil, []string{"templates/cert-controller/serviceaccount.yaml"})
+	deployment = appsv1.Deployment{}
+	render(opts, "templates/cert-controller/deployment.yaml", &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal("existing-sa"))
+	Expect(rbacSubjects(opts)).To(Equal([]string{"existing-sa", "existing-sa"}))
+
+	opts = newOpts(map[string]string{"certController.serviceAccount.enabled": `false`})
+	deployment = appsv1.Deployment{}
+	render(opts, "templates/cert-controller/deployment.yaml", &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal("default"))
 }
