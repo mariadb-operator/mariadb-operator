@@ -747,7 +747,6 @@ type MariaDBSpec struct {
 	Galera *Galera `json:"galera,omitempty"`
 	// Agent configures the data-plane sidecar agent in the standalone topology. It defaults automatically when neither Galera nor replication are enabled.
 	// In the Galera and replication topologies, the agent is configured via 'galera.agent' and 'replication.agent' respectively.
-	// @TODO: This should be used for ALL topologies now that the agent is available, but I will leave this for later
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec
 	Agent *Agent `json:"agent,omitempty"`
