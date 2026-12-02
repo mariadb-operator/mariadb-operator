@@ -8,6 +8,7 @@ import (
 
 	"github.com/gruntwork-io/terratest/modules/helm"
 	"github.com/gruntwork-io/terratest/modules/k8s"
+	admissionregv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
@@ -218,6 +219,47 @@ func TestOperatorHelmWebhook(t *testing.T) {
 		"templates/webhook/pdb.yaml",
 	}
 	testOperatorHelmTemplates(t, testCtx, opts, expectedTemplates, unexpectedTemplates)
+}
+
+func TestOperatorHelmWebhookAnnotations(t *testing.T) {
+	RegisterTestingT(t)
+	testCtx := t.Context()
+	opts := &helm.Options{
+		SetValues: map[string]string{
+			"webhook.annotations.a": `b`,
+		},
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+
+	configData := helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/config.yaml"})
+	var webhookConfig admissionregv1.ValidatingWebhookConfiguration
+	helm.UnmarshalK8SYaml(t, configData, &webhookConfig)
+
+	Expect(webhookConfig.Annotations).To(HaveKeyWithValue("k8s.mariadb.com/webhook", ""))
+	Expect(webhookConfig.Annotations).To(HaveKeyWithValue("a", "b"))
+
+	opts = &helm.Options{
+		SetValues: map[string]string{
+			"webhook.cert.certManager.enabled": `true`,
+			"webhook.annotations.a":            `b`,
+		},
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+
+	configData = helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/config.yaml"})
+	helm.UnmarshalK8SYaml(t, configData, &webhookConfig)
+
+	Expect(webhookConfig.Annotations).To(HaveKeyWithValue("cert-manager.io/inject-ca-from",
+		operatorTestNamespace+"/"+operatorHelmReleaseName+"-webhook-cert"))
+	Expect(webhookConfig.Annotations).To(HaveKeyWithValue("a", "b"))
 }
 
 func TestOperatorHelmCertController(t *testing.T) {
