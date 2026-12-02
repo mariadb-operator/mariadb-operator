@@ -1033,7 +1033,11 @@ func (m *MariaDB) SetDefaults(env *environment.OperatorEnv) error {
 			return fmt.Errorf("error setting replication defaults: %v", err)
 		}
 	}
-	// @TODO: This should be FOR ALL topologies
+	// 'spec.agent' is currently being used by the standalone topology only,
+	// whereas replication ('spec.replication.agent') and galera ('spec.galera.agent')
+	// use their own agent specification.
+	// TODO: converge to a single 'spec.agent' for all topologies, depreciating the rest.
+	// A migration driven by a conversion webhook will be needed.
 	if !m.IsHAEnabled() {
 		if m.Spec.Agent == nil {
 			m.Spec.Agent = &Agent{}
