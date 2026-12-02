@@ -1159,6 +1159,8 @@ MASTER_SSL_CERT='{{ .SSLCertPath }}',
 MASTER_SSL_KEY='{{ .SSLKeyPath }}',
 MASTER_SSL_CA='{{ .SSLCAPath }}',
 MASTER_SSL_VERIFY_SERVER_CERT=1,
+{{- else }}
+MASTER_SSL=0,
 {{- end }}
 MASTER_HOST='{{ .Host }}',
 MASTER_PORT={{ .Port }},
