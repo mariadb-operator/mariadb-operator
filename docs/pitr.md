@@ -29,7 +29,7 @@ Point-in-time recovery (PITR) is a feature that allows you to restore a MariaDB 
 
 The operator uses [mariadb-binlog](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog) to replay binary logs, in particular, it filters binlog events by passing a GTID to mariadb-binlog via the [`--start-position`](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog/mariadb-binlog-options#j-pos-start-position-pos) flag. This is only supported by __MariaDB server 10.8 and later__, so make sure you are using a compatible MariaDB version.
 
-Regarding supported MariaDB topologies, binary log archiving and point-in-time recovery are supported by the __[asynchronous replication](./replication.md)__, __[Galera](./galera.md)__ and __standalone__ topologies. In the asynchronous replication topology, the binary logs are archived from the primary `Pod`, as replication already relies on them. In the Galera and standalone topologies, binary logging is enabled by the operator when a `pointInTimeRecoveryRef` is configured, and the archival is performed from a single, pinned `Pod`, by default the one with index `0`: although all Galera nodes share the same GTIDs, their binary log files differ, so a single, stable `Pod` must be the archival source to guarantee a consistent binlog timeline. The pinned `Pod` may be selected via the [`podArchiverIndex`](#archiver-pod) field.
+Regarding supported MariaDB topologies, binary log archiving and point-in-time recovery are supported by the __[asynchronous replication](./replication.md)__, __[Galera](./galera.md)__ and __standalone__ topologies.
 
 ## Storage types
 
@@ -268,7 +268,6 @@ spec:
 A few considerations about this field:
 
 - It is __immutable__: pointing the archival to a different `Pod` mid-flight would mix two unrelated binary log sequences in the same object storage prefix, resulting in a broken binlog timeline. If you need to change it, start a new archive from a clean state as described in the [archival](#archival) section.
-- It must be lower than the number of `replicas` of the `MariaDB`. Otherwise no `Pod` performs the archival.
 - It is also the `Pod` into which the binary logs are replayed during a [point-in-time restoration](#point-in-time-restoration), as it is the `Pod` that continues the binlog timeline afterwards.
 - It has no effect in the asynchronous replication topology, where the archival always follows the current primary.
 

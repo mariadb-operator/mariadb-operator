@@ -660,7 +660,7 @@ func (a *Archiver) getLastRecoverableTime(binlogIndex *BinlogIndex, backup *mari
 		)
 		return nil, nil
 	}
-	lastRecoverableGtid, err := gtid.ParseGtidWithDomainId(lastGtid, gtidDomainId, a.logger)
+	startGtid, err := gtid.ParseGtidWithDomainId(lastGtid, gtidDomainId, a.logger)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing GTID: %v", err)
 	}
@@ -668,7 +668,7 @@ func (a *Archiver) getLastRecoverableTime(binlogIndex *BinlogIndex, backup *mari
 	// getting the most recent timeline, disabling strict mode to prevent errors.
 	// last recoverable time will be checked before bootstrapping, returning error if strict mode is enabled.
 	binlogMetas, err := binlogIndex.BuildTimeline(
-		lastRecoverableGtid,
+		startGtid,
 		time.Now(),
 		false,
 		a.logger.WithName("binlog-timeline").V(1),
@@ -677,7 +677,7 @@ func (a *Archiver) getLastRecoverableTime(binlogIndex *BinlogIndex, backup *mari
 		a.logger.V(1).Info(
 			"Unable to build current binlog timeline. Skipping last recoverable time tracking...",
 			"err", err,
-			"gtid", lastRecoverableGtid.String(),
+			"gtid", startGtid.String(),
 			"physicalbackup", backup.Name,
 		)
 		return nil, nil

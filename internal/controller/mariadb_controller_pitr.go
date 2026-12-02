@@ -79,9 +79,13 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		}
 	}
 
-	if err := r.prepareBinlogReplay(ctx, mdb, logger); err != nil {
+	logger.V(1).Info("Pausing GTID mode")
+	if err := r.pauseGtidMode(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error preparing binlog replay: %v", err)
 	}
+	// TODO: fence MariaDB (i.e. disallow transactions) while replaying binlogs for better consistency
+	// Particularly, for Galera, binlogs are replayed in a specific Pod, not necessarily the primary,
+	// therefore contention/locking can be created.
 
 	if err := r.reconcilePITRStagingPVC(ctx, mdb); err != nil {
 		return ctrl.Result{}, err
@@ -90,9 +94,11 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		return result, err
 	}
 
-	if err := r.finishBinlogReplay(ctx, mdb, logger); err != nil {
+	logger.V(1).Info("Resuming GTID mode")
+	if err := r.resumeGtidMode(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error finishing binlog replay: %v", err)
 	}
+	// TODO: un-fence MariaDB
 
 	logger.Info("Binlogs replayed")
 	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
@@ -110,11 +116,11 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	return ctrl.Result{}, nil
 }
 
-// prepareBinlogReplay temporarily relaxes server settings for binlog replay:
+// pauseGtidMode temporarily relaxes server settings for binlog replay:
 // - Galera: disables wsrep_gtid_mode on the archiver Pod so server_id can be overridden. wsrep_on is left untouched, so replayed transactions replicate normally.
 // - Replication: disables gtid_strict_mode on the primary.
 // - Standalone: no changes required.
-func (r *MariaDBReconciler) prepareBinlogReplay(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+func (r *MariaDBReconciler) pauseGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
 	if mdb.IsGaleraEnabled() {
 		return r.pauseWsrepGtidMode(ctx, mdb, logger)
 	}
@@ -129,8 +135,8 @@ func (r *MariaDBReconciler) prepareBinlogReplay(ctx context.Context, mdb *mariad
 	return nil
 }
 
-// finishBinlogReplay reverts the changes made by prepareBinlogReplay once the replay Job has completed.
-func (r *MariaDBReconciler) finishBinlogReplay(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+// resumeGtidMode reverts the changes made by pauseGtidMode once the replay Job has completed.
+func (r *MariaDBReconciler) resumeGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
 	if mdb.IsGaleraEnabled() {
 		return r.resumeWsrepGtidMode(ctx, mdb, logger)
 	}

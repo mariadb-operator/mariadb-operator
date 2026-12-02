@@ -34,6 +34,9 @@ var standaloneCommand = &cobra.Command{
 		}
 		logger.Info("Standalone agent starting")
 
+		// @WARN: The `PodEnvironment` should always be passed as a reference
+		// so that the environment handler is able to update environment variables in runtime.
+		// See: `pkg/agent/handler/environment.go`
 		env, err := environment.GetPodEnv(context.Background())
 		if err != nil {
 			logger.Error(err, "Error getting environment variables")

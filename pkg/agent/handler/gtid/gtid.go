@@ -37,7 +37,7 @@ type GtidResponse struct {
 }
 
 func (h *GtidHandler) GetGtid(w http.ResponseWriter, r *http.Request) {
-	h.logger.V(1).Info("getting GTID")
+	h.logger.V(1).Info("Getting GTID")
 
 	bytes, err := h.fileManager.ReadStateFile(gtid.MariaDBOperatorFileName)
 	if err != nil {
