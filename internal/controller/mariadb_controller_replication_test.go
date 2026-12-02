@@ -223,6 +223,56 @@ var _ = Describe("MariaDB replication", Ordered, func() {
 		})
 	})
 
+	// A former primary keeps the binary log of its own term. When a second failover promotes it again, the other replicas
+	// must start at its promotion instead of replaying that binary log, where 'CREATE TABLE' would run as
+	// 'CREATE OR REPLACE' and drop the rows written since.
+	It("should keep replicas consistent after a failover back to a former primary", func() {
+		By("Switching the primary to the first Pod")
+		switchPrimaryTo(mdb, 0)
+
+		rows := 0
+		insertRows := func(podIndex int) {
+			withSemiSyncSqlClient(Default, mdb, podIndex, func(sqlClient *sql.Client) {
+				for i := 0; i < 5; i++ {
+					Expect(sqlClient.Exec(testCtx, "INSERT INTO failover_back.t VALUES ()")).To(Succeed())
+				}
+			})
+			rows += 5
+		}
+
+		By("Creating a table on the first Pod")
+		withSemiSyncSqlClient(Default, mdb, 0, func(sqlClient *sql.Client) {
+			Expect(sqlClient.Exec(testCtx, "CREATE DATABASE IF NOT EXISTS failover_back")).To(Succeed())
+			Expect(sqlClient.Exec(testCtx, "CREATE TABLE failover_back.t (id INT AUTO_INCREMENT PRIMARY KEY)")).To(Succeed())
+		})
+		insertRows(0)
+
+		Expect(failoverPrimary(mdb)).To(Equal(stsobj.PodName(mdb.ObjectMeta, 0)))
+		Expect(k8sClient.Get(testCtx, key, mdb)).To(Succeed())
+		Expect(ptr.Deref(mdb.Status.CurrentPrimaryPodIndex, -1)).To(Equal(1))
+		insertRows(1)
+
+		By("Expecting all Pods to hold the same rows before the second failover")
+		expectSameRowsInAllPods(mdb, "failover_back.t", rows)
+
+		// Candidates are sorted by name and the first one wins on equal positions, so the former primary is promoted.
+		Expect(failoverPrimary(mdb)).To(Equal(stsobj.PodName(mdb.ObjectMeta, 1)))
+		Expect(k8sClient.Get(testCtx, key, mdb)).To(Succeed())
+		Expect(ptr.Deref(mdb.Status.CurrentPrimaryPodIndex, -1)).To(Equal(0))
+		insertRows(0)
+
+		By("Expecting all Pods to hold the same rows after the second failover")
+		expectSameRowsInAllPods(mdb, "failover_back.t", rows)
+
+		By("Expecting the third Pod to replicate without errors")
+		thirdPod := stsobj.PodName(mdb.ObjectMeta, 2)
+		expectMariadbFn(testCtx, k8sClient, key, func(m *mariadbv1alpha1.MariaDB) bool {
+			repl := ptr.Deref(m.Status.Replication, mariadbv1alpha1.ReplicationStatus{})
+			replica, ok := repl.Replicas[thirdPod]
+			return ok && m.IsReady() && ptr.Deref(replica.SlaveSQLRunning, false) && ptr.Deref(replica.LastSQLErrno, 0) == 0
+		})
+	})
+
 	// Consecutive failovers promote nodes that may have retained binary logs from a previous primary.
 	// This spec tears down the current primary, waits for the failover, and then tears
 	// down the new primary, waiting for the cluster to converge again.
@@ -673,6 +723,28 @@ var _ = Describe("MariaDB replication with password", Ordered, func() {
 	})
 })
 
+// expectSameRowsInAllPods waits until every Pod holds the given number of rows in a table, with the same checksum.
+func expectSameRowsInAllPods(mdb *mariadbv1alpha1.MariaDB, table string, rows int) {
+	Eventually(func(g Gomega) {
+		var checksums []int64
+		for i := 0; i < int(mdb.Spec.Replicas); i++ {
+			withSemiSyncSqlClient(g, mdb, i, func(sqlClient *sql.Client) {
+				var count int
+				g.Expect(sqlClient.QueryRow(testCtx, "SELECT COUNT(*) FROM "+table).Scan(&count)).To(Succeed())
+				g.Expect(count).To(Equal(rows), fmt.Sprintf("Pod '%d' holds %d rows.", i, count))
+
+				var name string
+				var checksum int64
+				g.Expect(sqlClient.QueryRow(testCtx, "CHECKSUM TABLE "+table).Scan(&name, &checksum)).To(Succeed())
+				checksums = append(checksums, checksum)
+			})
+		}
+		for _, checksum := range checksums {
+			g.Expect(checksum).To(Equal(checksums[0]))
+		}
+	}, testTimeout, testInterval).Should(Succeed())
+}
+
 // switchPrimaryTo switches the primary to the given Pod index and waits for the switchover to complete.
 func switchPrimaryTo(mdb *mariadbv1alpha1.MariaDB, podIndex int) {
 	key := client.ObjectKeyFromObject(mdb)
@@ -699,6 +771,14 @@ func failoverPrimary(mdb *mariadbv1alpha1.MariaDB) string {
 	By("Expecting MariaDB primary to be set")
 	expectMariadbFn(testCtx, k8sClient, key, func(m *mariadbv1alpha1.MariaDB) bool {
 		return m.Status.CurrentPrimary != nil
+	})
+
+	// A force-deleted Pod's server keeps accepting connections for a moment. If the operator can still connect to it,
+	// it performs a switchover instead of a failover, so the server is shut down first.
+	By("Shutting down the primary server")
+	Expect(k8sClient.Get(testCtx, key, mdb)).To(Succeed())
+	withSemiSyncSqlClient(Default, mdb, *mdb.Status.CurrentPrimaryPodIndex, func(sqlClient *sql.Client) {
+		_ = sqlClient.Exec(testCtx, "SHUTDOWN")
 	})
 
 	var currentPrimary string
