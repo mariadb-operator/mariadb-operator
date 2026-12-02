@@ -20,7 +20,7 @@ SHELL = /usr/bin/env bash -o pipefail
 MODE ?= host
 export MODE
 
-VERSION ?= 26.10.2
+VERSION ?= 26.10.3
 
 # mariadb-operator
 IMG_NAME ?= ghcr.io/mariadb-operator/mariadb-operator
@@ -42,7 +42,7 @@ RELATED_IMAGE_MAXSCALE ?= $(RELATED_IMAGE_MAXSCALE_NAME):$(RELATED_IMAGE_MAXSCAL
 
 # mysqld-exporter
 RELATED_IMAGE_EXPORTER_NAME ?= prom/mysqld-exporter
-RELATED_IMAGE_EXPORTER_VERSION ?= v0.15.1
+RELATED_IMAGE_EXPORTER_VERSION ?= v0.21.0
 RELATED_IMAGE_EXPORTER ?= $(RELATED_IMAGE_EXPORTER_NAME):$(RELATED_IMAGE_EXPORTER_VERSION)
 
 # maxscale-exporter

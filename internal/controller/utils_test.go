@@ -1043,6 +1043,12 @@ func getBackupWithS3Storage(key types.NamespacedName, bucket, prefix string) *ma
 	})
 }
 
+func getBackupWithABSStorage(key types.NamespacedName, containerName, prefix string) *mariadbv1alpha1.Backup {
+	return getBackupWithStorage(key, mariadbv1alpha1.BackupStorage{
+		AzureBlob: getABSStorage(containerName, prefix),
+	})
+}
+
 func getBackupFromExternalWithVolumeStorage(key types.NamespacedName) *mariadbv1alpha1.Backup {
 	return getBackupFromExternalMariaDB(key, mariadbv1alpha1.BackupStorage{
 		Volume: &mariadbv1alpha1.StorageVolumeSource{
@@ -1391,6 +1397,19 @@ func executeSqlInPodByIndex(mdb *mariadbv1alpha1.MariaDB, podIndex int, query st
 	defer sqlClient.Close()
 
 	Expect(sqlClient.Exec(testCtx, query)).ToNot(HaveOccurred(), fmt.Sprintf("Could not execute query: %s.", query))
+}
+
+func queryInPodByIndex(g Gomega, mdb *mariadbv1alpha1.MariaDB, podIndex int, query string) string {
+	clientSet := sql.NewClientSet(mdb, testRefResolver)
+	sqlClient, err := clientSet.ClientForIndex(testCtx, podIndex)
+
+	g.Expect(err).ToNot(HaveOccurred(), "Could not create an internal client.")
+	defer sqlClient.Close()
+
+	var result string
+	row := sqlClient.QueryRow(testCtx, query)
+	g.Expect(row.Scan(&result)).To(Succeed(), fmt.Sprintf("Could not scan query result: %s.", query))
+	return result
 }
 
 func deletePhysicalBackup(key types.NamespacedName, deleteJobs bool) {
