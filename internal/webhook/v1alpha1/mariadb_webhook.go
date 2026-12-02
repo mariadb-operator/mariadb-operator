@@ -323,6 +323,16 @@ func validateMultiCluster(mariadb *v1alpha1.MariaDB) error {
 		)
 	}
 
+	if mariadb.IsGaleraEnabled() &&
+		mariadb.IsPointInTimeRecoveryEnabled() &&
+		ptr.Deref(mariadb.Spec.Galera, v1alpha1.Galera{}).GtidDomainID == nil {
+		return field.Invalid(
+			field.NewPath("spec").Child("galera").Child("gtidDomainId"),
+			nil,
+			"'spec.galera.gtidDomainId' must be specified when point-in-time recovery is enabled on a multi-cluster Galera.",
+		)
+	}
+
 	if multiCluster.Primary == "" {
 		return field.Invalid(
 			field.NewPath("spec").Child("multiCluster").Child("primary"),

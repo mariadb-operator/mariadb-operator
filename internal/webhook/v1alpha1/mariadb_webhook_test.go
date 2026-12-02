@@ -798,6 +798,77 @@ var _ = Describe("v1alpha1.MariaDB webhook", func() {
 				},
 				false,
 			),
+			Entry(
+				"Valid multi-cluster Galera with PITR and gtidDomainId",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						Galera: &v1alpha1.Galera{
+							Enabled: true,
+							GaleraSpec: v1alpha1.GaleraSpec{
+								SST:            v1alpha1.SSTMariaBackup,
+								ReplicaThreads: 1,
+								GtidDomainID:   ptr.To(10),
+							},
+						},
+						Replicas:               3,
+						PointInTimeRecoveryRef: &v1alpha1.LocalObjectReference{Name: "pitr"},
+						MultiCluster: &v1alpha1.MultiCluster{
+							Enabled: true,
+							MultiClusterSpec: v1alpha1.MultiClusterSpec{
+								Primary: meta.Name,
+								Members: []v1alpha1.MultiClusterMember{
+									{
+										Name: meta.Name,
+									},
+									{
+										Name: "replica-cluster",
+									},
+								},
+							},
+						},
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+						},
+					},
+				},
+				false,
+			),
+			Entry(
+				"Multi-cluster Galera with PITR without gtidDomainId",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						Galera: &v1alpha1.Galera{
+							Enabled: true,
+							GaleraSpec: v1alpha1.GaleraSpec{
+								SST:            v1alpha1.SSTMariaBackup,
+								ReplicaThreads: 1,
+							},
+						},
+						Replicas:               3,
+						PointInTimeRecoveryRef: &v1alpha1.LocalObjectReference{Name: "pitr"},
+						MultiCluster: &v1alpha1.MultiCluster{
+							Enabled: true,
+							MultiClusterSpec: v1alpha1.MultiClusterSpec{
+								Primary: meta.Name,
+								Members: []v1alpha1.MultiClusterMember{
+									{
+										Name: meta.Name,
+									},
+									{
+										Name: "replica-cluster",
+									},
+								},
+							},
+						},
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+						},
+					},
+				},
+				true,
+			),
 		)
 	})
 

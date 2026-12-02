@@ -104,6 +104,14 @@ func (r *MariaDBReconciler) reconcileUpdates(ctx context.Context, mdb *mariadbv1
 	return ctrl.Result{}, nil
 }
 
+// Synthetic pod names used to render the Galera config for the update-annotation hash.
+// The values are load-bearing: the hash must remain stable across operator versions,
+// otherwise every existing instance would trigger a rolling update after an upgrade.
+const (
+	updateHashPodName        = "pod-name"
+	updateHashPodNameIndexed = "pod-name-0"
+)
+
 func (r *MariaDBReconciler) getUpdateAnnotations(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) (map[string]string, error) {
 	podAnnotations := make(map[string]string)
 
@@ -118,11 +126,11 @@ func (r *MariaDBReconciler) getUpdateAnnotations(ctx context.Context, mariadb *m
 	if mariadb.IsGaleraEnabled() {
 		logger := log.FromContext(ctx).WithName("galera-config")
 
-		podName := "pod-name"
+		podName := updateHashPodName
 		// for backwards compatibility, to avoid a rolling update on existing MariaDB instances
 		// managed by mariadb-operator version prior to 26.06
 		if mariadb.IsMultiClusterEnabled() {
-			podName = "pod-name-0"
+			podName = updateHashPodNameIndexed
 		}
 
 		env := &environment.PodEnvironment{
@@ -139,6 +147,11 @@ func (r *MariaDBReconciler) getUpdateAnnotations(ctx context.Context, mariadb *m
 			TLSClientCertPath:   builderpki.ClientCertPath,
 			TLSClientKeyPath:    builderpki.ClientKeyPath,
 		}
+		// This is to prevent triggering an update in existing instances without PITR enabled
+		if mariadb.IsPointInTimeRecoveryEnabled() {
+			env.PodName = updateHashPodNameIndexed
+		}
+
 		config, err := galeraconfig.NewConfigFile(mariadb, logger).Marshal(env)
 		if err != nil {
 			return nil, fmt.Errorf("error rendering Galera config file: %v", err)

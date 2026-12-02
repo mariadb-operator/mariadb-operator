@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/handler"
+	gtidhandler "github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/handler/gtid"
 	replicationhandler "github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/handler/replication"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/router"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/server"
@@ -33,6 +34,9 @@ var replicationCommand = &cobra.Command{
 		}
 		logger.Info("Replication agent starting")
 
+		// @WARN: The `PodEnvironment` should always be passed as a reference
+		// so that the environment handler is able to update environment variables in runtime.
+		// See: `pkg/agent/handler/environment.go`
 		env, err := environment.GetPodEnv(context.Background())
 		if err != nil {
 			logger.Error(err, "Error getting environment variables")
@@ -70,6 +74,11 @@ var replicationCommand = &cobra.Command{
 			handler.NewEnvironmentHandler(
 				env,
 				responseWriter,
+				&apiLogger,
+			),
+			gtidhandler.NewGtidHandler(
+				fileManager,
+				mdbhttp.NewResponseWriter(&apiLogger),
 				&apiLogger,
 			),
 		}
