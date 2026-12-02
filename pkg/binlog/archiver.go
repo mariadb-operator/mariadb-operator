@@ -89,7 +89,12 @@ func (a *Archiver) archiveTick(ctx context.Context) error {
 	}
 	pitr, err := a.getPointInTimeRecovery(ctx, mdb)
 	if err != nil {
+		// Surface it in the status and events, otherwise a missing or misnamed PointInTimeRecovery
+		// would silently stop archival with no condition and no event.
 		a.logger.Error(err, "Error getting PointInTimeRecovery")
+		if err := a.updateStatusWithError(ctx, mdb, err); err != nil {
+			return fmt.Errorf("error updating status with error: %v", err)
+		}
 		return nil
 	}
 	shouldArchive, err := a.shouldArchiveBinlogs(mdb, pitr)

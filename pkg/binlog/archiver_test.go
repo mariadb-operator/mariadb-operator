@@ -160,3 +160,49 @@ func TestArchiveTickReportsInvalidPodArchiverIndex(t *testing.T) {
 		t.Fatal("expected a BinlogArchivalError event")
 	}
 }
+
+func TestArchiveTickReportsMissingPointInTimeRecovery(t *testing.T) {
+	mdb := &mariadbv1alpha1.MariaDB{
+		ObjectMeta: metav1.ObjectMeta{Name: "mariadb-galera", Namespace: "default"},
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			Replicas:               3,
+			Galera:                 &mariadbv1alpha1.Galera{Enabled: true},
+			PointInTimeRecoveryRef: &mariadbv1alpha1.LocalObjectReference{Name: "pitr"},
+		},
+	}
+	scheme := runtime.NewScheme()
+	require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(mdb).
+		WithStatusSubresource(&mariadbv1alpha1.MariaDB{}).
+		Build()
+	recorder := events.NewFakeRecorder(10)
+	archiver := &Archiver{
+		env: &environment.PodEnvironment{
+			PodName:      "mariadb-galera-0",
+			PodNamespace: "default",
+			MariadbName:  "mariadb-galera",
+		},
+		client:      k8sClient,
+		refResolver: refresolver.New(k8sClient),
+		recorder:    recorder,
+		logger:      logr.Discard(),
+	}
+
+	require.NoError(t, archiver.archiveTick(context.Background()))
+
+	var got mariadbv1alpha1.MariaDB
+	require.NoError(t, k8sClient.Get(context.Background(), client.ObjectKeyFromObject(mdb), &got))
+	cond := meta.FindStatusCondition(got.Status.Conditions, mariadbv1alpha1.ConditionTypeBinlogsArchived)
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Contains(t, cond.Message, "error getting PointInTimeRecovery")
+
+	select {
+	case event := <-recorder.Events:
+		assert.Contains(t, event, mariadbv1alpha1.ReasonBinlogArchivalError)
+	default:
+		t.Fatal("expected a BinlogArchivalError event")
+	}
+}
