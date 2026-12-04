@@ -1,11 +1,15 @@
 package builder
 
 import (
+	"fmt"
+
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	klabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -92,4 +96,16 @@ func (b *LabelsBuilder) WithCordon(obj interfaces.Cordonable) *LabelsBuilder {
 
 func (b *LabelsBuilder) Build() map[string]string {
 	return b.labels
+}
+
+// MariaDBScaleSelector returns the label selector of the MariaDB scale subresource.
+// It excludes Job Pods, as some of them carry the MariaDB selector labels.
+func MariaDBScaleSelector(mdb *mariadbv1alpha1.MariaDB) string {
+	selector := klabels.SelectorFromSet(NewLabelsBuilder().WithMariaDBSelectorLabels(mdb).Build())
+	return fmt.Sprintf("%s,!%s", selector, batchv1.JobNameLabel)
+}
+
+// MaxScaleScaleSelector returns the label selector of the MaxScale scale subresource.
+func MaxScaleScaleSelector(mxs *mariadbv1alpha1.MaxScale) string {
+	return klabels.SelectorFromSet(NewLabelsBuilder().WithMaxScaleSelectorLabels(mxs).Build()).String()
 }
