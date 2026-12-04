@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/go-multierror"
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
 	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
 	ds "github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
 	mxsclient "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/client"
@@ -114,6 +115,7 @@ func (r *MaxScaleReconciler) reconcileStatus(ctx context.Context, req *requestMa
 		}
 
 		mss.Replicas = sts.Status.ReadyReplicas
+		mss.Selector = labels.MaxScaleScaleSelector(req.mxs)
 
 		condition.SetReadyWithStatefulSet(mss, &sts)
 		if r.isStatefulSetReady(&sts, req.mxs) {

@@ -5,13 +5,16 @@ import (
 	"testing"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
 	galeraresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera/resources"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/discovery"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	klabels "k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/version"
@@ -835,4 +838,84 @@ func hasVolume(pvcs []corev1.PersistentVolumeClaim, volumeName string) bool {
 		}
 	}
 	return false
+}
+
+func TestMariaDBScaleSelector(t *testing.T) {
+	builder := newDefaultTestBuilder(t)
+	mariadb := &mariadbv1alpha1.MariaDB{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "mariadb-scale",
+			Namespace: "test",
+		},
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			UpdateStrategy: mariadbv1alpha1.UpdateStrategy{
+				Type: mariadbv1alpha1.ReplicasFirstPrimaryLastUpdateType,
+			},
+			Metrics: &mariadbv1alpha1.MariadbMetrics{
+				Enabled: true,
+			},
+		},
+	}
+
+	selector, err := klabels.Parse(labels.MariaDBScaleSelector(mariadb))
+	if err != nil {
+		t.Fatalf("unexpected error parsing selector: %v", err)
+	}
+
+	sts, err := builder.BuildMariadbStatefulSet(mariadb, client.ObjectKeyFromObject(mariadb), nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error building StatefulSet: %v", err)
+	}
+	if !selector.Matches(klabels.Set(sts.Spec.Template.Labels)) {
+		t.Errorf("expected selector '%s' to match the StatefulSet Pod labels: %v", selector, sts.Spec.Template.Labels)
+	}
+
+	exporter, err := builder.BuildExporterDeployment(mariadb, nil)
+	if err != nil {
+		t.Fatalf("unexpected error building exporter Deployment: %v", err)
+	}
+	if selector.Matches(klabels.Set(exporter.Spec.Template.Labels)) {
+		t.Errorf("expected selector '%s' not to match the exporter Pod labels: %v", selector, exporter.Spec.Template.Labels)
+	}
+
+	jobPodLabels := klabels.Merge(sts.Spec.Template.Labels, klabels.Set{batchv1.JobNameLabel: "mariadb-scale-pb-restore"})
+	if selector.Matches(jobPodLabels) {
+		t.Errorf("expected selector '%s' not to match Job Pod labels: %v", selector, jobPodLabels)
+	}
+}
+
+func TestMaxScaleScaleSelector(t *testing.T) {
+	builder := newDefaultTestBuilder(t)
+	maxscale := &mariadbv1alpha1.MaxScale{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "maxscale-scale",
+			Namespace: "test",
+		},
+		Spec: mariadbv1alpha1.MaxScaleSpec{
+			Metrics: &mariadbv1alpha1.MaxScaleMetrics{
+				Enabled: true,
+			},
+		},
+	}
+
+	selector, err := klabels.Parse(labels.MaxScaleScaleSelector(maxscale))
+	if err != nil {
+		t.Fatalf("unexpected error parsing selector: %v", err)
+	}
+
+	sts, err := builder.BuildMaxscaleStatefulSet(maxscale, client.ObjectKeyFromObject(maxscale), nil)
+	if err != nil {
+		t.Fatalf("unexpected error building StatefulSet: %v", err)
+	}
+	if !selector.Matches(klabels.Set(sts.Spec.Template.Labels)) {
+		t.Errorf("expected selector '%s' to match the StatefulSet Pod labels: %v", selector, sts.Spec.Template.Labels)
+	}
+
+	exporter, err := builder.BuildMaxScaleExporterDeployment(maxscale, nil)
+	if err != nil {
+		t.Fatalf("unexpected error building exporter Deployment: %v", err)
+	}
+	if selector.Matches(klabels.Set(exporter.Spec.Template.Labels)) {
+		t.Errorf("expected selector '%s' not to match the exporter Pod labels: %v", selector, exporter.Spec.Template.Labels)
+	}
 }
