@@ -112,46 +112,48 @@ func (r *PhysicalBackupReconciler) reconcileJobStatus(ctx context.Context, backu
 		return nil
 	}
 
-	numRunning := 0
-	numComplete := 0
-	for _, job := range jobList.Items {
-		if jobpkg.IsJobFailed(&job) {
-			if err := r.patchStatus(ctx, backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
-				status.SetCondition(metav1.Condition{
-					Type:    mariadbv1alpha1.ConditionTypeComplete,
-					Status:  metav1.ConditionTrue,
-					Reason:  mariadbv1alpha1.ConditionReasonJobFailed,
-					Message: "Failed",
-				})
-			}); err != nil {
-				logger.Info("error patching status", "err", err)
-			}
-			return nil
-		} else if jobpkg.IsJobRunning(&job) {
-			numRunning++
-		} else if jobpkg.IsJobComplete(&job) {
-			numComplete++
+	// The status follows the latest run. A running latest Job wins, otherwise the latest finished Job decides.
+	var latest, latestFinished *batchv1.Job
+	for i := range jobList.Items {
+		job := &jobList.Items[i]
+		if latest == nil || jobTime(job).After(jobTime(latest)) {
+			latest = job
+		}
+		finished := jobpkg.IsJobFailed(job) || jobpkg.IsJobComplete(job)
+		if finished && (latestFinished == nil || jobTime(job).After(jobTime(latestFinished))) {
+			latestFinished = job
 		}
 	}
 
-	if len(jobList.Items) > 0 && numComplete == len(jobList.Items) {
-		if err := r.patchStatus(ctx, backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
-			status.SetCondition(metav1.Condition{
-				Type:    mariadbv1alpha1.ConditionTypeComplete,
-				Status:  metav1.ConditionTrue,
-				Reason:  mariadbv1alpha1.ConditionReasonJobComplete,
-				Message: "Success",
-			})
-		}); err != nil {
-			logger.Info("error patching status", "err", err)
-		}
-	} else if len(jobList.Items) > 0 && numRunning > 0 {
+	if latest != nil && jobpkg.IsJobRunning(latest) {
 		if err := r.patchStatus(ctx, backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
 			status.SetCondition(metav1.Condition{
 				Type:    mariadbv1alpha1.ConditionTypeComplete,
 				Status:  metav1.ConditionFalse,
 				Reason:  mariadbv1alpha1.ConditionReasonJobRunning,
 				Message: "Running",
+			})
+		}); err != nil {
+			logger.Info("error patching status", "err", err)
+		}
+	} else if latestFinished != nil && jobpkg.IsJobFailed(latestFinished) {
+		if err := r.patchStatus(ctx, backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
+			status.SetCondition(metav1.Condition{
+				Type:    mariadbv1alpha1.ConditionTypeComplete,
+				Status:  metav1.ConditionTrue,
+				Reason:  mariadbv1alpha1.ConditionReasonJobFailed,
+				Message: "Failed",
+			})
+		}); err != nil {
+			logger.Info("error patching status", "err", err)
+		}
+	} else if latestFinished != nil {
+		if err := r.patchStatus(ctx, backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
+			status.SetCondition(metav1.Condition{
+				Type:    mariadbv1alpha1.ConditionTypeComplete,
+				Status:  metav1.ConditionTrue,
+				Reason:  mariadbv1alpha1.ConditionReasonJobComplete,
+				Message: "Success",
 			})
 		}); err != nil {
 			logger.Info("error patching status", "err", err)
@@ -174,6 +176,15 @@ func (r *PhysicalBackupReconciler) reconcileJobStatus(ctx context.Context, backu
 		}
 	}
 	return nil
+}
+
+// jobTime returns the time encoded in the Job name, the same one used to order Jobs elsewhere.
+// Jobs with an unparsable name fall back to their creation timestamp.
+func jobTime(job *batchv1.Job) time.Time {
+	if t, err := parseObjectTime(job); err == nil {
+		return t
+	}
+	return job.CreationTimestamp.Time
 }
 
 func (r *PhysicalBackupReconciler) cleanupJobs(ctx context.Context, backup *mariadbv1alpha1.PhysicalBackup,
