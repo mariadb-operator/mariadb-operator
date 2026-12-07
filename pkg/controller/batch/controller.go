@@ -11,6 +11,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -159,6 +160,10 @@ func (r *BatchReconciler) reconcileJob(ctx context.Context, key types.Namespaced
 		return nil
 	}
 
+	if err := checkControlledBySameOwner("Job", &existingJob, desiredJob); err != nil {
+		return err
+	}
+
 	patch := client.MergeFrom(existingJob.DeepCopy())
 	existingJob.Spec.BackoffLimit = desiredJob.Spec.BackoffLimit
 
@@ -183,6 +188,10 @@ func (r *BatchReconciler) reconcileCronJob(ctx context.Context, key types.Namesp
 		return nil
 	}
 
+	if err := checkControlledBySameOwner("CronJob", &existingCronJob, desiredCronJob); err != nil {
+		return err
+	}
+
 	patch := client.MergeFrom(existingCronJob.DeepCopy())
 	existingCronJob.Spec.FailedJobsHistoryLimit = desiredCronJob.Spec.FailedJobsHistoryLimit
 	existingCronJob.Spec.SuccessfulJobsHistoryLimit = desiredCronJob.Spec.SuccessfulJobsHistoryLimit
@@ -196,4 +205,26 @@ func (r *BatchReconciler) reconcileCronJob(ctx context.Context, key types.Namesp
 		return fmt.Errorf("error patching CronJob: %v", err)
 	}
 	return nil
+}
+
+// checkControlledBySameOwner prevents a resource from adopting a Job or CronJob that has the same name but belongs to
+// another resource, e.g. a Restore named like a Backup, which would report the status of the Backup Job as its own.
+func checkControlledBySameOwner(kind string, existing, desired client.Object) error {
+	desiredOwner := metav1.GetControllerOf(desired)
+	if desiredOwner == nil {
+		return nil
+	}
+	existingOwner := metav1.GetControllerOf(existing)
+	if existingOwner != nil && existingOwner.UID == desiredOwner.UID {
+		return nil
+	}
+
+	currentOwner := "no controller"
+	if existingOwner != nil {
+		currentOwner = fmt.Sprintf("%s \"%s\"", existingOwner.Kind, existingOwner.Name)
+	}
+	return fmt.Errorf(
+		"%s \"%s\" already exists and is controlled by %s, not by %s \"%s\"",
+		kind, existing.GetName(), currentOwner, desiredOwner.Kind, desiredOwner.Name,
+	)
 }
