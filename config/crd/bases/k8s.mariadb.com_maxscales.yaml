@@ -1580,6 +1580,11 @@ spec:
                             format: int64
                             type: integer
                         type: object
+                      serviceAccountName:
+                        description: |-
+                          ServiceAccountName is the name of the ServiceAccount to be used by the exporter Pods.
+                          It must exist in the same namespace. If not set, the namespace's default ServiceAccount is used.
+                        type: string
                       tolerations:
                         description: Tolerations to be used in the Pod.
                         items:
