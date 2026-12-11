@@ -47,10 +47,7 @@ func (c *NopCompressor) Decompress(ctx context.Context, dst io.Writer, src io.Re
 type GzipCompressor struct{}
 
 func (c *GzipCompressor) Compress(ctx context.Context, dst io.Writer, src io.Reader) error {
-	writer := gzip.NewWriter(dst)
-	defer writer.Close()
-	_, err := io.Copy(writer, reader.NewContextReader(ctx, src))
-	return err
+	return compressAndClose(ctx, gzip.NewWriter(dst), src)
 }
 
 func (c *GzipCompressor) Decompress(ctx context.Context, dst io.Writer, src io.Reader) error {
@@ -71,9 +68,7 @@ func (c *Bzip2Compressor) Compress(ctx context.Context, dst io.Writer, src io.Re
 	if err != nil {
 		return err
 	}
-	defer writer.Close()
-	_, err = io.Copy(writer, reader.NewContextReader(ctx, src))
-	return err
+	return compressAndClose(ctx, writer, src)
 }
 
 func (c *Bzip2Compressor) Decompress(ctx context.Context, dst io.Writer, src io.Reader) error {
@@ -103,9 +98,16 @@ func (c *ZstdCompressor) Compress(ctx context.Context, dst io.Writer, src io.Rea
 	if err != nil {
 		return err
 	}
-	defer writer.Close()
-	_, err = io.Copy(writer, reader.NewContextReader(ctx, src))
-	return err
+	return compressAndClose(ctx, writer, src)
+}
+
+func compressAndClose(ctx context.Context, writer io.WriteCloser, src io.Reader) error {
+	_, err := io.Copy(writer, reader.NewContextReader(ctx, src))
+	closeErr := writer.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
 }
 
 func (c *ZstdCompressor) Decompress(ctx context.Context, dst io.Writer, src io.Reader) error {
