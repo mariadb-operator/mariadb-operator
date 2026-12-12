@@ -1367,3 +1367,35 @@ func mustParseMariadbDate(t *testing.T, dateString string) time.Time {
 	}
 	return target
 }
+
+func TestLogicalHyphenatedTimestamps(t *testing.T) {
+	p := NewLogicalBackupProcessor()
+	files := []string{
+		"backup.2024-02-29T23-59-59Z.sql.gz",
+		"backup.2024-02-29T23:59:58Z.gzip.sql",
+	}
+	file, err := p.GetBackupTargetFile(files, mustParseDate(t, "2024-02-29T23:59:59Z"), logger)
+	if err != nil {
+		t.Fatalf("unexpected error getting target recovery file: %v", err)
+	}
+	if file != files[0] {
+		t.Fatalf("unexpected backup target file, expected: %v got: %v", files[0], file)
+	}
+	if !p.IsValidBackupFile(files[0]) {
+		t.Errorf("hyphenated backup file %s should be valid", files[0])
+	}
+}
+
+func TestLogicalGetOldBackupFilesHyphenated(t *testing.T) {
+	p := NewLogicalBackupProcessor()
+	previousNowFn := now
+	now = testTimeFn(mustParseDate(t, "2024-03-01T01:00:00Z"))
+	t.Cleanup(func() {
+		now = previousNowFn
+	})
+
+	old := p.GetOldBackupFiles([]string{"backup.2024-02-29T23-59-59Z.sql.gz"}, time.Hour, logger)
+	if len(old) != 1 {
+		t.Fatalf("expected hyphenated backup to be retained-out, got: %v", old)
+	}
+}
