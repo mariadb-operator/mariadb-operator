@@ -1367,3 +1367,36 @@ func mustParseMariadbDate(t *testing.T, dateString string) time.Time {
 	}
 	return target
 }
+
+func TestLogicalHyphenatedTimestamps(t *testing.T) {
+	p := NewLogicalBackupProcessor()
+	hyphenated := "backup.2024-02-29T23-59-59Z.sql.gz"
+	colon := "backup.2024-02-29T23:59:59Z.gzip.sql"
+	// Both files carry the target second: the hyphenated layout must win the tie regardless of walk order.
+	for _, files := range [][]string{{hyphenated, colon}, {colon, hyphenated}} {
+		file, err := p.GetBackupTargetFile(files, mustParseDate(t, "2024-02-29T23:59:59Z"), logger)
+		if err != nil {
+			t.Fatalf("unexpected error getting target recovery file: %v", err)
+		}
+		if file != hyphenated {
+			t.Fatalf("unexpected backup target file, expected hyphenated to win the tie: %v got: %v", hyphenated, file)
+		}
+	}
+	if !p.IsValidBackupFile(hyphenated) {
+		t.Errorf("hyphenated backup file %s should be valid", hyphenated)
+	}
+}
+
+func TestLogicalGetOldBackupFilesHyphenated(t *testing.T) {
+	p := NewLogicalBackupProcessor()
+	previousNowFn := now
+	now = testTimeFn(mustParseDate(t, "2024-03-01T01:00:00Z"))
+	t.Cleanup(func() {
+		now = previousNowFn
+	})
+
+	old := p.GetOldBackupFiles([]string{"backup.2024-02-29T23-59-59Z.sql.gz"}, time.Hour, logger)
+	if len(old) != 1 {
+		t.Fatalf("expected hyphenated backup to be retained-out, got: %v", old)
+	}
+}

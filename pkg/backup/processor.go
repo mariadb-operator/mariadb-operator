@@ -35,6 +35,12 @@ func NewLogicalBackupProcessor() BackupProcessor {
 	return &LogicalBackupProcessor{}
 }
 
+// isHyphenatedBackupFile reports whether the timestamp in a backup file name uses the hyphenated layout.
+func isHyphenatedBackupFile(fileName string) bool {
+	i := strings.Index(fileName, "T")
+	return i >= 0 && i+3 < len(fileName) && fileName[i+3] == '-'
+}
+
 // GetBackupTargetFile returns the backup file whose timestamp is closest to, but not after, the target recovery time.
 func (p *LogicalBackupProcessor) GetBackupTargetFile(backupFileNames []string, targetRecoveryTime time.Time,
 	backupLogger logr.Logger) (string, error) {
@@ -42,6 +48,7 @@ func (p *LogicalBackupProcessor) GetBackupTargetFile(backupFileNames []string, t
 		"target-time", targetRecoveryTime.Format(time.RFC3339),
 	)
 	var backupDiffs []backupDiff
+	var exactMatch string
 
 	for _, file := range backupFileNames {
 		backupDate, err := p.parseDateInBackupFile(file)
@@ -56,19 +63,32 @@ func (p *LogicalBackupProcessor) GetBackupTargetFile(backupFileNames []string, t
 		}
 		if diff == 0 {
 			logger.V(1).Info("Backup matches target recovery time", "backup", file)
-			return file, nil
+			if isHyphenatedBackupFile(file) {
+				return file, nil
+			}
+			if exactMatch == "" {
+				exactMatch = file
+			}
+			continue
 		}
 		backupDiffs = append(backupDiffs, backupDiff{
 			fileName: file,
 			diff:     diff,
 		})
 	}
+	if exactMatch != "" {
+		return exactMatch, nil
+	}
 	if len(backupDiffs) == 0 {
 		return "", errors.New("no valid backup files were found")
 	}
 
 	sort.Slice(backupDiffs, func(i, j int) bool {
-		return backupDiffs[i].diff < backupDiffs[j].diff
+		if backupDiffs[i].diff != backupDiffs[j].diff {
+			return backupDiffs[i].diff < backupDiffs[j].diff
+		}
+		// Explicit tie-break: prefer the hyphenated layout when both formats carry the same timestamp.
+		return isHyphenatedBackupFile(backupDiffs[i].fileName) && !isHyphenatedBackupFile(backupDiffs[j].fileName)
 	})
 	return backupDiffs[0].fileName, nil
 }
@@ -201,6 +221,7 @@ func (p *PhysicalBackupProcessor) GetBackupTargetFile(backupFileNames []string, 
 		"target-time", targetRecoveryTime.Format(time.RFC3339),
 	)
 	var backupDiffs []backupDiff
+	var exactMatch string
 
 	for _, file := range backupFileNames {
 		backupDate, err := p.parseDateInBackupFile(file)
@@ -215,19 +236,32 @@ func (p *PhysicalBackupProcessor) GetBackupTargetFile(backupFileNames []string, 
 		}
 		if diff == 0 {
 			logger.V(1).Info("Backup matches target recovery time", "backup", file)
-			return file, nil
+			if isHyphenatedBackupFile(file) {
+				return file, nil
+			}
+			if exactMatch == "" {
+				exactMatch = file
+			}
+			continue
 		}
 		backupDiffs = append(backupDiffs, backupDiff{
 			fileName: file,
 			diff:     diff,
 		})
 	}
+	if exactMatch != "" {
+		return exactMatch, nil
+	}
 	if len(backupDiffs) == 0 {
 		return "", errors.New("no valid backup files were found")
 	}
 
 	sort.Slice(backupDiffs, func(i, j int) bool {
-		return backupDiffs[i].diff < backupDiffs[j].diff
+		if backupDiffs[i].diff != backupDiffs[j].diff {
+			return backupDiffs[i].diff < backupDiffs[j].diff
+		}
+		// Explicit tie-break: prefer the hyphenated layout when both formats carry the same timestamp.
+		return isHyphenatedBackupFile(backupDiffs[i].fileName) && !isHyphenatedBackupFile(backupDiffs[j].fileName)
 	})
 	return backupDiffs[0].fileName, nil
 }

@@ -584,7 +584,7 @@ mariadb-dump --user=${MARIADB_USER} --password=${MARIADB_PASSWORD} --host=${MARI
 mariadb-dump --user=${MARIADB_USER} --password=${MARIADB_PASSWORD} --host=${MARIADB_HOST} --single-transaction --events --routines --all-databases --skip-add-locks --ignore-table=mysql.global_priv --ignore-table=mysql.wsrep_cluster --ignore-table=mysql.wsrep_cluster_members --ignore-table=mysql.wsrep_streaming_log --ignore-table=mysql.wsrep_allowlist > backup.2024-08-26T12:24:34Z.sql
 ```
 
-2. Ensure that your backup file is named in the following format: `backup.2024-08-26T12:24:34Z.sql`. If the file name does not follow this format, it will be ignored by the operator.
+2. Ensure that your backup file is named in the following format: `backup.2024-08-26T12:24:34Z.sql` (the hyphenated variant `backup.2024-08-26T12-24-34Z.sql` is also accepted). If the file name does not follow this format, it will be ignored by the operator.
 
 3. Upload the backup file to one of the supported [storage types](#storage-types). We recommend using S3.
 
