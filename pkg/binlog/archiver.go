@@ -404,6 +404,8 @@ func (a *Archiver) resetArchivedBinlog(ctx context.Context, binlogs []string, md
 		if err := a.patchMariadbStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) {
 			status.PointInTimeRecovery = &mariadbv1alpha1.MariaDBPointInTimeRecoveryStatus{
 				StorageReadyForArchival: ptr.To(true), // skip storage check
+				// Keep the new server_id, so that a failed pass does not trigger another reset.
+				ServerId: meta.ServerId,
 			}
 		}); err != nil {
 			return fmt.Errorf("error patching MariaDB: %v", err)
