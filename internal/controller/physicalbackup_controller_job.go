@@ -30,12 +30,9 @@ import (
 func (r *PhysicalBackupReconciler) reconcileJobs(ctx context.Context, backup *mariadbv1alpha1.PhysicalBackup,
 	mariadb *mariadbv1alpha1.MariaDB, parentLogger logr.Logger) (ctrl.Result, error) {
 	logger := parentLogger.WithName("job")
-	jobList, err := jobpkg.ListJobs(ctx, r.Client, backup)
+	jobList, err := r.reconcileExistingJobStatus(ctx, backup, logger)
 	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("error listing Jobs: %v", err)
-	}
-	if err := r.reconcileJobStatus(ctx, backup, jobList, logger); err != nil {
-		return ctrl.Result{}, fmt.Errorf("error reconciling status: %v", err)
+		return ctrl.Result{}, err
 	}
 
 	schedule := ptr.Deref(backup.Spec.Schedule, mariadbv1alpha1.PhysicalBackupSchedule{})
@@ -60,6 +57,18 @@ func (r *PhysicalBackupReconciler) reconcileJobs(ctx context.Context, backup *ma
 	return r.reconcileTemplate(ctx, backup, len(jobList.Items), logger, func(now time.Time, cronSchedule cron.Schedule) (ctrl.Result, error) {
 		return r.createJob(ctx, backup, mariadb, now, cronSchedule, logger)
 	})
+}
+
+func (r *PhysicalBackupReconciler) reconcileExistingJobStatus(ctx context.Context, backup *mariadbv1alpha1.PhysicalBackup,
+	logger logr.Logger) (*batchv1.JobList, error) {
+	jobList, err := jobpkg.ListJobs(ctx, r.Client, backup)
+	if err != nil {
+		return nil, fmt.Errorf("error listing Jobs: %v", err)
+	}
+	if err := r.reconcileJobStatus(ctx, backup, jobList, logger); err != nil {
+		return nil, fmt.Errorf("error reconciling status: %v", err)
+	}
+	return jobList, nil
 }
 
 func (r *PhysicalBackupReconciler) indexJobs(ctx context.Context, mgr manager.Manager) error {
