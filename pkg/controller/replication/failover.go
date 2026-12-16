@@ -36,6 +36,15 @@ func NewFailoverHandler(client client.Client, mariadb *mariadbv1alpha1.MariaDB,
 	}
 }
 
+// NoPromotionCandidatesError reports the first rejection reason for each secondary Pod.
+type NoPromotionCandidatesError struct {
+	RejectedReplicas []string
+}
+
+func (*NoPromotionCandidatesError) Error() string {
+	return "no promotion candidates were found"
+}
+
 // FurthestAdvancedReplica finds a candidate to be promoted as primary, taking into account replica status.
 func (f *FailoverHandler) FurthestAdvancedReplica(ctx context.Context) (string, error) {
 	pods, err := mdbpod.ListMariaDBSecondaryPods(ctx, f.client, f.mariadb)
@@ -44,12 +53,13 @@ func (f *FailoverHandler) FurthestAdvancedReplica(ctx context.Context) (string, 
 	}
 	f.logger.Info("Finding candidates to be promoted to primary")
 
-	candidates := f.findCandidates(ctx, pods)
+	candidates, rejected := f.findCandidates(ctx, pods)
 	sort.Slice(candidates, func(i, j int) bool {
 		return candidates[i].name < candidates[j].name
 	})
 	if len(candidates) == 0 {
-		return "", errors.New("no promotion candidates were found")
+		sort.Strings(rejected)
+		return "", &NoPromotionCandidatesError{RejectedReplicas: rejected}
 	}
 	f.logger.Info("Found promotion candidates", "candidates", getCandidateNames(candidates))
 
@@ -65,24 +75,31 @@ type promotionCandidate struct {
 	gtidCurrentPos *replication.Gtid
 }
 
-func (f *FailoverHandler) findCandidates(ctx context.Context, pods []corev1.Pod) []promotionCandidate {
+func (f *FailoverHandler) findCandidates(ctx context.Context, pods []corev1.Pod) ([]promotionCandidate, []string) {
 	candidates := make([]promotionCandidate, 0, len(pods))
+	rejected := make([]string, 0, len(pods))
 	for _, pod := range pods {
 		podLogger := f.logger.WithValues("name", pod.Name)
+		reject := func(reason string) {
+			rejected = append(rejected, pod.Name+": "+reason)
+		}
 
 		if !mdbpod.PodReady(&pod) {
 			podLogger.Info("Pod not ready. Skipping...")
+			reject("PodNotReady")
 			continue
 		}
 		podIndex, err := mdbsts.PodIndex(pod.Name)
 		if err != nil {
 			podLogger.Info("Invalid Pod name. Skipping...", "err", err)
+			reject("InvalidPodName")
 			continue
 		}
 
 		sqlClient, err := sql.NewInternalClientWithPodIndex(ctx, f.mariadb, f.refResolver, *podIndex, sql.WithTimeout(3*time.Second))
 		if err != nil {
 			podLogger.Info("Unable to create SQL connection. Skipping...", "err", err)
+			reject("SQLConnectionFailed")
 			continue
 		}
 		defer sqlClient.Close()
@@ -90,43 +107,51 @@ func (f *FailoverHandler) findCandidates(ctx context.Context, pods []corev1.Pod)
 		status, err := sqlClient.ReplicaStatus(ctx, podLogger)
 		if err != nil {
 			podLogger.Info("Unable to get replica status Skipping...", "err", err)
+			reject("ReplicaStatusUnavailable")
 			continue
 		}
 
 		slaveIORunning := ptr.Deref(status.SlaveIORunning, false)
 		if !slaveIORunning {
 			podLogger.Info("IO thread not running. Skipping...")
+			reject("ReplicaIOThreadStopped")
 			continue
 		}
 		slaveSQLRunning := ptr.Deref(status.SlaveSQLRunning, false)
 		if !slaveSQLRunning {
 			podLogger.Info("SQL thread not running. Skipping...")
+			reject("ReplicaSQLThreadStopped")
 			continue
 		}
 
 		gtidDomainId, err := sqlClient.GtidDomainId(ctx)
 		if err != nil {
 			podLogger.Info("Error getting GTID domain ID. Skipping...", "err", err)
+			reject("GTIDDomainUnavailable")
 			continue
 		}
 
 		hasRelayLogEvents, err := HasRelayLogEvents(status, *gtidDomainId, podLogger)
 		if err != nil {
 			podLogger.Info("Error checking relay log events. Skipping...", "err", err)
+			reject("RelayLogCheckFailed")
 			continue
 		}
 		if hasRelayLogEvents {
 			podLogger.Info("Detected events in relay log. Skipping...")
+			reject("RelayLogPending")
 			continue
 		}
 
 		if status.GtidCurrentPos == nil {
 			podLogger.Info("GTID current position not set. Skipping...")
+			reject("GTIDPositionMissing")
 			continue
 		}
 		gtidCurrentPos, err := replication.ParseGtidWithDomainId(*status.GtidCurrentPos, *gtidDomainId, f.logger)
 		if err != nil {
 			podLogger.Info("Error parsing GTID current position. Skipping...", "err", err)
+			reject("GTIDPositionInvalid")
 			continue
 		}
 
@@ -135,7 +160,7 @@ func (f *FailoverHandler) findCandidates(ctx context.Context, pods []corev1.Pod)
 			gtidCurrentPos: gtidCurrentPos,
 		})
 	}
-	return candidates
+	return candidates, rejected
 }
 
 func (f *FailoverHandler) furthestAdvancedCandidate(candidates []promotionCandidate) *promotionCandidate {
