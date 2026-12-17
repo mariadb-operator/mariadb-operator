@@ -72,24 +72,26 @@ func (u *Uploader) Upload(ctx context.Context, binlog string, mdb *mariadbv1alph
 	}
 	defer binlogFile.Close()
 
+	uploadFile := binlogFile
 	if pitr.Spec.Compression != "" && pitr.Spec.Compression != mariadbv1alpha1.CompressNone {
 		binlogLogger.Info("Compressing binary log")
+		// Stage compressed output on disk without loading the binlog in memory.
+		tmpFile, err := os.CreateTemp(u.dataDir, binlog+".*.tmp")
+		if err != nil {
+			return fmt.Errorf("creating temp file in %s: %v", u.dataDir, err)
+		}
+		defer func() {
+			_ = tmpFile.Close()
+			_ = os.Remove(tmpFile.Name())
+		}()
+		if err := u.compressor.Compress(ctx, tmpFile, binlogFile); err != nil {
+			return fmt.Errorf("error compressing binlog: %v", err)
+		}
+		uploadFile = tmpFile
 	}
-	// Temporary file to be used for compression. This is to avoid loading the binlog in memory.
-	tmpFile, err := os.CreateTemp(u.dataDir, binlog+".*.tmp")
+	uploadStat, err := uploadFile.Stat()
 	if err != nil {
-		return fmt.Errorf("creating temp file in %s: %v", u.dataDir, err)
-	}
-	defer func() {
-		_ = tmpFile.Close()
-		_ = os.Remove(tmpFile.Name())
-	}()
-	if err = u.compressor.Compress(ctx, tmpFile, binlogFile); err != nil {
-		return fmt.Errorf("error compressing binlog: %v", err)
-	}
-	tmpStat, err := tmpFile.Stat()
-	if err != nil {
-		return fmt.Errorf("error stat temp file %s: %v", tmpFile.Name(), err)
+		return fmt.Errorf("error getting upload file %s size: %w", uploadFile.Name(), err)
 	}
 
 	uploadIsRetriable := func(err error) bool {
@@ -100,10 +102,10 @@ func (u *Uploader) Upload(ctx context.Context, binlog string, mdb *mariadbv1alph
 	}
 	if err := retry.OnError(uploadBackoff, uploadIsRetriable, func() error {
 		// rewind to start for each attempt
-		if _, err := tmpFile.Seek(0, 0); err != nil {
+		if _, err := uploadFile.Seek(0, 0); err != nil {
 			return fmt.Errorf("error seeking before upload: %v", err)
 		}
-		return u.storageClient.PutObjectWithOptions(ctx, objectName, tmpFile, tmpStat.Size())
+		return u.storageClient.PutObjectWithOptions(ctx, objectName, uploadFile, uploadStat.Size())
 	}); err != nil {
 		return fmt.Errorf("error uploading binlog %s: %v", binlog, err)
 	}
