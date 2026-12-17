@@ -555,7 +555,7 @@ func (b *BackupCommand) newBackupFile() string {
 	if b.Compression == mariadbv1alpha1.CompressNone {
 		fileName = fmt.Sprintf(
 			"backup.$(date -u +'%s').sql",
-			"%Y-%m-%dT%H:%M:%SZ",
+			"%Y-%m-%dT%H-%M-%SZ",
 		)
 	} else {
 		// Use standard extension format: .sql.gz or .sql.bz2
@@ -563,7 +563,7 @@ func (b *BackupCommand) newBackupFile() string {
 		ext, _ := b.Compression.Extension()
 		fileName = fmt.Sprintf(
 			"backup.$(date -u +'%s').sql.%s",
-			"%Y-%m-%dT%H:%M:%SZ",
+			"%Y-%m-%dT%H-%M-%SZ",
 			ext,
 		)
 	}
