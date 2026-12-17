@@ -310,6 +310,7 @@ func NewReplicationConfig(env *env.PodEnvironment) ([]byte, error) {
 log_bin
 log_basename={{.LogName }}
 log_slave_updates
+read_only=ON
 {{- with .GtidStrictMode }}
 gtid_strict_mode
 {{- end }}

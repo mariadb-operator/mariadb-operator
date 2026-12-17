@@ -84,6 +84,7 @@ func TestNewReplicationConfig(t *testing.T) {
 log_bin
 log_basename=mariadb
 log_slave_updates
+read_only=ON
 server_id=10
 `,
 			wantErr: false,
@@ -100,6 +101,7 @@ server_id=10
 log_bin
 log_basename=mariadb
 log_slave_updates
+read_only=ON
 rpl_semi_sync_master_enabled=ON
 rpl_semi_sync_slave_enabled=ON
 server_id=10
@@ -122,6 +124,7 @@ server_id=10
 log_bin
 log_basename=mariadb
 log_slave_updates
+read_only=ON
 gtid_strict_mode
 rpl_semi_sync_master_enabled=ON
 rpl_semi_sync_slave_enabled=ON
@@ -147,6 +150,7 @@ sync_binlog=1
 log_bin
 log_basename=mariadb
 log_slave_updates
+read_only=ON
 gtid_strict_mode
 rpl_semi_sync_master_enabled=ON
 rpl_semi_sync_slave_enabled=ON
@@ -171,6 +175,7 @@ sync_binlog=1
 log_bin
 log_basename=mariadb
 log_slave_updates
+read_only=ON
 gtid_strict_mode
 rpl_semi_sync_master_enabled=ON
 rpl_semi_sync_slave_enabled=ON
