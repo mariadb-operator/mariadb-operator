@@ -86,6 +86,8 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 		name          string
 		readOnly      bool
 		readOnlyErr   error
+		isReplica     bool
+		isReplicaErr  error
 		replicaStatus *mariadbv1alpha1.ReplicaStatusVars
 		replicaErr    error
 		masterHost    string
@@ -94,8 +96,9 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 		wantErr       bool
 	}{
 		{
-			name:     "read only with running replica threads",
-			readOnly: true,
+			name:      "read only with running replica threads",
+			readOnly:  true,
+			isReplica: true,
 			replicaStatus: &mariadbv1alpha1.ReplicaStatusVars{
 				SlaveIORunning:  ptr.To(true),
 				SlaveSQLRunning: ptr.To(true),
@@ -104,8 +107,9 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 			wantSkip:   true,
 		},
 		{
-			name:     "replica following unexpected primary must be reconfigured",
-			readOnly: true,
+			name:      "replica following unexpected primary must be reconfigured",
+			readOnly:  true,
+			isReplica: true,
 			replicaStatus: &mariadbv1alpha1.ReplicaStatusVars{
 				SlaveIORunning:  ptr.To(true),
 				SlaveSQLRunning: ptr.To(true),
@@ -114,8 +118,9 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 			wantSkip:   false,
 		},
 		{
-			name:     "master host error is returned",
-			readOnly: true,
+			name:      "master host error is returned",
+			readOnly:  true,
+			isReplica: true,
 			replicaStatus: &mariadbv1alpha1.ReplicaStatusVars{
 				SlaveIORunning:  ptr.To(true),
 				SlaveSQLRunning: ptr.To(true),
@@ -124,8 +129,9 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 			wantErr:       true,
 		},
 		{
-			name:     "writable replica must be reconfigured",
-			readOnly: false,
+			name:      "writable replica must be reconfigured",
+			readOnly:  false,
+			isReplica: true,
 			replicaStatus: &mariadbv1alpha1.ReplicaStatusVars{
 				SlaveIORunning:  ptr.To(true),
 				SlaveSQLRunning: ptr.To(true),
@@ -133,8 +139,9 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 			wantSkip: false,
 		},
 		{
-			name:     "stopped replica thread must be reconfigured",
-			readOnly: true,
+			name:      "stopped replica thread must be reconfigured",
+			readOnly:  true,
+			isReplica: true,
 			replicaStatus: &mariadbv1alpha1.ReplicaStatusVars{
 				SlaveIORunning:  ptr.To(true),
 				SlaveSQLRunning: ptr.To(false),
@@ -142,8 +149,22 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 			wantSkip: false,
 		},
 		{
+			name:       "read only member without replica config must be reconfigured",
+			readOnly:   true,
+			isReplica:  false,
+			replicaErr: errors.New(`no rows returned for query "SHOW REPLICA STATUS"`),
+			wantSkip:   false,
+		},
+		{
+			name:         "replica check error is returned",
+			readOnly:     true,
+			isReplicaErr: errors.New("replica check unavailable"),
+			wantErr:      true,
+		},
+		{
 			name:          "missing replica status must be reconfigured",
 			readOnly:      true,
+			isReplica:     true,
 			replicaStatus: nil,
 			wantSkip:      false,
 		},
@@ -155,6 +176,7 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 		{
 			name:       "replica status error is returned",
 			readOnly:   true,
+			isReplica:  true,
 			replicaErr: errors.New("replica status unavailable"),
 			wantErr:    true,
 		},
@@ -166,6 +188,8 @@ func TestShouldSkipReplicaConfiguration(t *testing.T) {
 			client := &fakeReplicaStateClient{
 				readOnly:      tt.readOnly,
 				readOnlyErr:   tt.readOnlyErr,
+				isReplica:     tt.isReplica,
+				isReplicaErr:  tt.isReplicaErr,
 				replicaStatus: tt.replicaStatus,
 				replicaErr:    tt.replicaErr,
 				masterHost:    tt.masterHost,

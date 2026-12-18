@@ -395,6 +395,14 @@ func shouldSkipReplicaConfiguration(ctx context.Context, client replicationPodSt
 		return false, nil
 	}
 
+	isReplica, err := client.IsReplicationReplica(ctx)
+	if err != nil {
+		return false, fmt.Errorf("error checking replica status: %v", err)
+	}
+	if !isReplica {
+		return false, nil
+	}
+
 	status, err := client.ReplicaStatus(ctx, logger)
 	if err != nil {
 		return false, fmt.Errorf("error getting replica status: %v", err)
