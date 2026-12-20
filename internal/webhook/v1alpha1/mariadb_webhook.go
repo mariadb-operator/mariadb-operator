@@ -9,6 +9,7 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
 	galerakeys "github.com/mariadb-operator/mariadb-operator/v26/pkg/galera/config/keys"
+	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -305,6 +306,15 @@ func validateTLS(mariadb *v1alpha1.MariaDB) error {
 	for _, item := range validationItems {
 		if err := validateTLSCert(&item); err != nil {
 			return err
+		}
+	}
+	if tls.CertLifetime != nil {
+		if err := pki.ValidateCertLifetime(tls.CertLifetime.Duration); err != nil {
+			return field.Invalid(
+				field.NewPath("spec").Child("tls").Child("certLifetime"),
+				tls.CertLifetime,
+				err.Error(),
+			)
 		}
 	}
 	return nil

@@ -742,3 +742,27 @@ func mustCreateCert(t *testing.T, caKeyPair *KeyPair, opts ...X509Opt) *KeyPair 
 	}
 	return keyPair
 }
+
+func TestValidateCertLifetime(t *testing.T) {
+	tests := []struct {
+		name     string
+		lifetime time.Duration
+		wantErr  bool
+	}{
+		{name: "zero", lifetime: 0, wantErr: true},
+		{name: "negative", lifetime: -time.Hour, wantErr: true},
+		{name: "too short", lifetime: 59 * time.Minute, wantErr: true},
+		{name: "min", lifetime: time.Hour, wantErr: false},
+		{name: "default", lifetime: DefaultCertLifetime, wantErr: false},
+		{name: "max", lifetime: 3 * 365 * 24 * time.Hour, wantErr: false},
+		{name: "too long", lifetime: 3*365*24*time.Hour + time.Second, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateCertLifetime(tt.lifetime)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("unexpected error: %v, wantErr: %v", err, tt.wantErr)
+			}
+		})
+	}
+}

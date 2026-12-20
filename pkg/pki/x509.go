@@ -22,6 +22,14 @@ var (
 	certMaxLifetime = 3 * 365 * 24 * time.Hour // 3 years
 )
 
+// ValidateCertLifetime validates that a leaf certificate lifetime is within the supported range.
+func ValidateCertLifetime(lifetime time.Duration) error {
+	if lifetime < certMinLifetime || lifetime > certMaxLifetime {
+		return fmt.Errorf("certificate lifetime must be between %v and %v, got %v", certMinLifetime, certMaxLifetime, lifetime)
+	}
+	return nil
+}
+
 // X509Opts represents options for creating X.509 certificates.
 type X509Opts struct {
 	// CommonName is the common name for the certificate.
