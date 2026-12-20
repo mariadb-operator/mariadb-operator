@@ -11,6 +11,7 @@
 - [Exporter](#exporter)
 - [<code>ServiceMonitor</code>](#servicemonitor)
 - [Configuration](#configuration)
+- [Exporter TLS](#exporter-tls)
 - [Prometheus reference installation](#prometheus-reference-installation)
 - [Grafana dashboards](#grafana-dashboards)
 - [Reference](#reference)
@@ -103,6 +104,33 @@ spec:
       name: mariadb
       key: password
 ```
+
+## Exporter TLS
+
+By default, the exporter endpoint scraped by Prometheus is served over plain HTTP. To serve it over TLS, provide a Secret containing the `tls.crt` and `tls.key` keys, for example issued by [cert-manager](https://cert-manager.io/):
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb
+spec:
+...
+  metrics:
+    enabled: true
+    exporter:
+      tls:
+        serverCertSecretRef:
+          name: mariadb-metrics-tls
+        caSecretKeyRef:
+          name: mariadb-metrics-tls
+          key: ca.crt
+        serverName: mariadb-metrics.default.svc
+```
+
+The operator configures the exporter via its [web configuration file](https://github.com/prometheus/exporter-toolkit/blob/master/docs/web-configuration.md), switches the exporter probes to HTTPS and sets `scheme: https` and the `tlsConfig` in the `ServiceMonitor`. As Prometheus scrapes the exporter Pod IPs, set `serverName` to a name present in the certificate. If `caSecretKeyRef` is not provided, Prometheus verifies the certificate using its system roots. The CA Secret must be in the same namespace as the `ServiceMonitor`.
+
+The exporter reloads the certificate files on every TLS handshake, so rotated certificates are picked up without restarting the Pod. This feature is only available in `MariaDB`, not in `MaxScale`. See a full [example](../examples/manifests/mariadb_metrics_tls.yaml).
 
 ## Prometheus reference installation
 

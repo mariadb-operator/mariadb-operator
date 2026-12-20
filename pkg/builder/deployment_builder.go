@@ -23,6 +23,15 @@ const (
 	deployConfigMountPath          = "/etc/config/"
 	maxScaleRuntimeConfigVolume    = "runtime-config"
 	maxScaleRuntimeConfigMountPath = "/var/lib/maxscale/maxscale.cnf.d"
+
+	// ExporterWebConfigKey is the key of the exporter web configuration file in the exporter config Secret.
+	ExporterWebConfigKey = "web-config.yml"
+	// ExporterTLSCertPath is the path of the exporter TLS certificate.
+	ExporterTLSCertPath = "/etc/exporter-tls/tls.crt"
+	// ExporterTLSKeyPath is the path of the exporter TLS key.
+	ExporterTLSKeyPath   = "/etc/exporter-tls/tls.key"
+	exporterTLSVolume    = "exporter-tls"
+	exporterTLSMountPath = "/etc/exporter-tls"
 )
 
 func (b *Builder) BuildExporterDeployment(mariadb *mariadbv1alpha1.MariaDB,
@@ -54,9 +63,7 @@ func (b *Builder) BuildExporterDeployment(mariadb *mariadbv1alpha1.MariaDB,
 	podTemplate, err := b.exporterPodTemplate(
 		podObjMeta,
 		&exporter,
-		[]string{
-			fmt.Sprintf("--config.my-cnf=%s", exporterConfigFile(config.Key)),
-		},
+		exporterMariadbArgs(config.Key, exporter.TLS != nil),
 		mariadb.Spec.ImagePullSecrets,
 		withExporterVolumes(volumes),
 		withExporterVolumeMounts(volumeMounts),
@@ -158,7 +165,32 @@ func (b *Builder) mariadbExporterVolumes(mariadb *mariadbv1alpha1.MariaDB) ([]co
 		volumes = append(volumes, tlsVolumes...)
 		volumeMounts = append(volumeMounts, tlsVolumeMounts...)
 	}
+	if tls := ptr.Deref(mariadb.Spec.Metrics, mariadbv1alpha1.MariadbMetrics{}).Exporter.TLS; tls != nil {
+		volumes = append(volumes, corev1.Volume{
+			Name: exporterTLSVolume,
+			VolumeSource: corev1.VolumeSource{
+				Secret: &corev1.SecretVolumeSource{
+					SecretName: tls.ServerCertSecretRef.Name,
+				},
+			},
+		})
+		volumeMounts = append(volumeMounts, corev1.VolumeMount{
+			Name:      exporterTLSVolume,
+			MountPath: exporterTLSMountPath,
+			ReadOnly:  true,
+		})
+	}
 	return volumes, volumeMounts
+}
+
+func exporterMariadbArgs(configKey string, tlsEnabled bool) []string {
+	args := []string{
+		fmt.Sprintf("--config.my-cnf=%s", exporterConfigFile(configKey)),
+	}
+	if tlsEnabled {
+		args = append(args, fmt.Sprintf("--web.config.file=%s", exporterConfigFile(ExporterWebConfigKey)))
+	}
+	return args
 }
 
 func (b *Builder) maxscaleExporterVolumes(mxs *mariadbv1alpha1.MaxScale) ([]corev1.Volume, []corev1.VolumeMount) {
@@ -263,12 +295,16 @@ func (b *Builder) exporterContainer(exporter *mariadbv1alpha1.Exporter, args []s
 		args = append(args, exporter.Args...)
 	}
 
+	httpGet := &corev1.HTTPGetAction{
+		Path: "/",
+		Port: intstr.FromInt(int(exporter.Port)),
+	}
+	if exporter.TLS != nil {
+		httpGet.Scheme = corev1.URISchemeHTTPS
+	}
 	probe := &corev1.Probe{
 		ProbeHandler: corev1.ProbeHandler{
-			HTTPGet: &corev1.HTTPGetAction{
-				Path: "/",
-				Port: intstr.FromInt(int(exporter.Port)),
-			},
+			HTTPGet: httpGet,
 		},
 	}
 
