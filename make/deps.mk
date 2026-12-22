@@ -25,19 +25,33 @@ HELM_DOCS ?= $(LOCALBIN)/helm-docs
 
 ## Tool Versions
 KUBERNETES_VERSION ?= 1.36.x
+# renovate: datasource=github-releases depName=helm/helm
 HELM_VERSION ?= v3.19.2
+# renovate: datasource=go depName=sigs.k8s.io/kind
 KIND_VERSION ?= v0.32.0
+# renovate: datasource=github-releases depName=kubernetes/kubernetes
 KUBECTL_VERSION ?= v1.36.0
+# renovate: datasource=go depName=sigs.k8s.io/kustomize/kustomize/v5
 KUSTOMIZE_VERSION ?= v5.4.3
+# renovate: datasource=go depName=sigs.k8s.io/controller-tools
 CONTROLLER_GEN_VERSION ?= v0.21.0
+# renovate: datasource=go depName=github.com/onsi/ginkgo/v2
 GINKGO_VERSION ?= v2.29.0
+# renovate: datasource=github-releases depName=golangci/golangci-lint
 GOLANGCI_LINT_VERSION ?= v2.13.2
+# renovate: datasource=github-releases depName=goreleaser/goreleaser
 GORELEASER_VERSION ?= v2.12.1
+# renovate: datasource=go depName=github.com/google/go-licenses
 GO_LICENSES_VERSION ?= v1.0.0
+# renovate: datasource=go depName=github.com/elastic/crd-ref-docs
 CRD_REF_DOCS_VERSION ?= v0.2.0
+# renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.+)$
 FLUX_VERSION ?= 0.40.1
+# renovate: datasource=github-releases depName=jqlang/jq versioning=regex:^jq-(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?$
 JQ_VERSION ?= jq-1.7
+# renovate: datasource=github-releases depName=mikefarah/yq
 YQ_VERSION ?= v4.18.1
+# renovate: datasource=go depName=github.com/norwoodj/helm-docs
 HELM_DOCS_VERSION ?= v1.14.2
 
 .PHONY: kind

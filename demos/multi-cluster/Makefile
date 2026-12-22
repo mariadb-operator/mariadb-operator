@@ -8,6 +8,7 @@ include $(ROOT_DIR)/make/pki.mk
 
 OPERATOR_VERSION ?= 26.6.0
 HELM_OCI_REGISTRY ?= oci://ghcr.io/mariadb-operator/charts
+# renovate: datasource=github-releases depName=envoyproxy/gateway
 ENVOY_GATEWAY_VERSION ?= v1.8.1
 KUBECONFIG_EU_SOUTH ?= /tmp/kubeconfig-eu-south
 KUBECONFIG_EU_CENTRAL ?= /tmp/kubeconfig-eu-central
