@@ -5,11 +5,13 @@
   ],
   "timezone": "Europe/Madrid",
   "schedule": [
-    "* 3-5 * * 1-5"
+    "* 0-7 * * 1-5"
   ],
   "labels": [
     "dependencies"
   ],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 20,
   "automerge": true,
   "platformAutomerge": false,
   "osvVulnerabilityAlerts": true,
@@ -148,10 +150,18 @@
       "allowedVersions": "<2"
     },
     {
-      "description": "Ginkgo library and CLI",
+      "description": "Ginkgo library and CLI, together with Gomega",
       "groupName": "ginkgo",
       "matchPackageNames": [
-        "github.com/onsi/ginkgo/v2"
+        "github.com/onsi/ginkgo/v2",
+        "github.com/onsi/gomega"
+      ]
+    },
+    {
+      "description": "Azure SDK for Go modules",
+      "groupName": "azure-sdk-for-go",
+      "matchPackageNames": [
+        "github.com/Azure/azure-sdk-for-go/**"
       ]
     },
     {
