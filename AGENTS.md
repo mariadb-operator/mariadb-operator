@@ -45,7 +45,7 @@ mariadb-operator/
 ├── api/v1alpha1/            # CRD types, kubebuilder markers, defaults, indexes (*_indexes.go), helpers
 ├── cmd/                     # Entrypoints (single binary, cobra subcommands)
 │   ├── controller/          # Root cmd = operator; subcommands: webhook, cert-controller
-│   ├── agent/               # Data-plane sidecar agent (replication, galera subcommands)
+│   ├── agent/               # Data-plane sidecar agent (replication, galera, standalone subcommands)
 │   ├── init/                # Init container (replication, galera subcommands)
 │   ├── backup/              # Backup CLI (nested `restore` subcommand)
 │   └── pitr/                # PITR CLI (binlog archive/replay)
@@ -376,10 +376,10 @@ Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working 
 - **Phase order is load-bearing**: adding/moving phases in `mariadb_controller.go` changes bootstrap and recovery semantics. Understand a phase's dependencies before repositioning it.
 - **Chart RBAC is NOT generated — promote it manually**: `//+kubebuilder:rbac:` markers only regenerate `config/rbac/role.yaml` (via `make manifests`/`make gen`). The Helm chart's RBAC under `deploy/charts/mariadb-operator/templates/` is templated (Helm conditionals like `currentNamespaceOnly`), so codegen cannot write it. When you add or change RBAC markers, manually replicate the new rules into the chart's templated RBAC files — `operator/rbac.yaml` (cluster-wide) **and** `operator/rbac-namespace.yaml` (namespace-scoped), plus the `cert-controller`/`webhook` variants if they are affected. The Artifacts CI job will not catch a missing promotion; a chart-deployed operator will fail at runtime with authorization errors.
 - **CRD size budget**: the combined CRDs must stay under 900KB (`make crd-size`). Large inlined OpenAPI schemas (e.g. embedding full PodSpec-like structs) can blow the 1MB Kubernetes limit; the repo uses trimmed-down local copies of Kubernetes types in `api/v1alpha1/kubernetes_types.go` partly for this reason.
-- **Single multi-command binary**: `cmd/controller` root command *is* the operator; `webhook` and `cert-controller` are subcommands, `backup` nests a `restore` subcommand, and `agent`/`init` have `replication`/`galera` subcommands.
+- **Single multi-command binary**: `cmd/controller` root command *is* the operator; `webhook` and `cert-controller` are subcommands, `backup` nests a `restore` subcommand, `agent` has `replication`/`galera`/`standalone` subcommands and `init` has `replication`/`galera`. All topologies run the agent sidecar (standalone included — configured via `spec.agent`); only HA topologies have an init container.
 - **Related images are external**: MariaDB, MaxScale and exporter images are not built here — they come from `RELATED_IMAGE_*` env vars set at deploy time (defaults in the root `Makefile`).
 - **Suspend vs maintenance**: `spec.suspend` stops reconciliation entirely; `spec.maintenance` keeps reconciling while cordoning/draining/setting read-only. Don't conflate them.
-- **Webhooks don't default**: defaulting happens in the controller's `Spec` phase (`setSpecDefaults`) and API helper methods, not in mutating webhooks (there are none).
+- **Webhooks don't default**: defaulting happens in the controller's `Spec` phase (`setSpecDefaults`) and API helper methods, not in mutating webhooks (there are none). Corollary: the Spec phase **persists** defaults into `spec` (e.g. `bootstrapFrom` gets `s3`/`volume`/`volumeSnapshotRef` filled in from the referenced backup), and that patch goes through the validation webhook like any user update — so `Validate()` logic must accept the *post-defaulting* shape of the spec, not just what users write by hand. Test entries commented "This case happens when setting defaults…" encode this contract; don't delete them to make a stricter validation pass.
 
 ## Safety Guardrails
 
