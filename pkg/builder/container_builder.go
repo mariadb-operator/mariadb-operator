@@ -909,28 +909,29 @@ func mariadbPorts(mariadb *mariadbv1alpha1.MariaDB) []corev1.ContainerPort {
 }
 
 func mariadbLivenessProbe(mariadb *mariadbv1alpha1.MariaDB) (*corev1.Probe, error) {
-	if mariadb.UseStandaloneProbes() || useMariadbProbeHandler(mariadb, mariadb.Spec.LivenessProbe) {
+	if mariadb.UseStandaloneProbes() || useUserDefinedProbe(mariadb, mariadb.Spec.LivenessProbe) {
 		return mariadbProbe(mariadb, mariadb.Spec.LivenessProbe), nil
 	}
 	return mariadbAgentProbe(mariadb, "/liveness", mariadb.Spec.LivenessProbe)
 }
 
 func mariadbStartupProbe(mariadb *mariadbv1alpha1.MariaDB) (*corev1.Probe, error) {
-	if mariadb.UseStandaloneProbes() || useMariadbProbeHandler(mariadb, mariadb.Spec.StartupProbe) {
+	if mariadb.UseStandaloneProbes() || useUserDefinedProbe(mariadb, mariadb.Spec.StartupProbe) {
 		return mariadbProbe(mariadb, mariadb.Spec.StartupProbe), nil
 	}
 	return mariadbAgentProbe(mariadb, "/liveness", mariadb.Spec.StartupProbe)
 }
 
 func mariadbReadinessProbe(mariadb *mariadbv1alpha1.MariaDB) (*corev1.Probe, error) {
-	if useMariadbProbeHandler(mariadb, mariadb.Spec.ReadinessProbe) {
+	if useUserDefinedProbe(mariadb, mariadb.Spec.ReadinessProbe) {
 		return mariadbProbe(mariadb, mariadb.Spec.ReadinessProbe), nil
 	}
 	return mariadbAgentProbe(mariadb, "/readiness", mariadb.Spec.ReadinessProbe)
 }
 
-// useMariadbProbeHandler checks that a user-defined probe handler must be honored instead of the agent probe.
-func useMariadbProbeHandler(mariadb *mariadbv1alpha1.MariaDB, probe *mariadbv1alpha1.Probe) bool {
+// useUserDefinedProbe indicates whether the user-defined probe handler must be used instead of the agent probe.
+// This applies to the standalone topology, where users may customize the probe handlers.
+func useUserDefinedProbe(mariadb *mariadbv1alpha1.MariaDB, probe *mariadbv1alpha1.Probe) bool {
 	return !mariadb.IsHAEnabled() && probe != nil && probe.ProbeHandler != (mariadbv1alpha1.ProbeHandler{})
 }
 
