@@ -73,14 +73,16 @@ func (a *Archiver) Start(ctx context.Context) error {
 			a.logger.Info("Stopping binary log archiver")
 			return nil
 		case <-ticker.C:
+			// Errors are not fatal: the Kubernetes API may be temporarily unavailable, archival is retried in the next cycle.
 			if err := a.archiveTick(ctx); err != nil {
-				return err
+				a.logger.Error(err, "Error archiving binary logs, retrying in the next archive cycle")
 			}
 		}
 	}
 }
 
-// archiveTick runs a single archival cycle. A returned error is fatal for the archiver, whereas archival errors are reported in the MariaDB status.
+// archiveTick runs a single archival cycle. Archival errors are reported in the MariaDB status, whereas a returned error means
+// that the MariaDB could not be read or its status could not be updated.
 func (a *Archiver) archiveTick(ctx context.Context) error {
 	mdb, err := a.getMariaDB(ctx)
 	if err != nil {
