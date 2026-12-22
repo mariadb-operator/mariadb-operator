@@ -16,12 +16,12 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
 	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
 	replicationctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/replication"
+	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/health"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
 	jobpkg "github.com/mariadb-operator/mariadb-operator/v26/pkg/job"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/minio"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -79,15 +79,11 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		}
 	}
 
-	sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("error getting SQL client: %v", err)
+	logger.V(1).Info("Pausing GTID mode")
+	if err := r.pauseGtidMode(ctx, mdb, logger); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error preparing binlog replay: %v", err)
 	}
-	defer sqlClient.Close()
-
-	if err := replicationctrl.PauseGtidStrictMode(ctx, mdb, sqlClient, r.Client, logger); err != nil {
-		return ctrl.Result{}, fmt.Errorf("error pausing gtid_strict_mode: %v", err)
-	}
+	// TODO: fence MariaDB (i.e. disallow transactions) while replaying binlogs for better consistency
 
 	if err := r.reconcilePITRStagingPVC(ctx, mdb); err != nil {
 		return ctrl.Result{}, err
@@ -96,9 +92,11 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		return result, err
 	}
 
-	if err := replicationctrl.ResumeGtidStrictMode(ctx, mdb, sqlClient, r.Client, logger); err != nil {
-		return ctrl.Result{}, fmt.Errorf("error resuming gtid_strict_mode: %v", err)
+	logger.V(1).Info("Resuming GTID mode")
+	if err := r.resumeGtidMode(ctx, mdb, logger); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error finishing binlog replay: %v", err)
 	}
+	// TODO: un-fence MariaDB
 
 	logger.Info("Binlogs replayed")
 	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
@@ -116,8 +114,36 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	return ctrl.Result{}, nil
 }
 
+// pauseGtidMode temporarily relaxes server settings for binlog replay:
+// - Replication: disables gtid_strict_mode on the primary.
+// - Standalone: no changes required.
+func (r *MariaDBReconciler) pauseGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+	if mdb.IsReplicationEnabled() {
+		sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+		if err != nil {
+			return fmt.Errorf("error getting SQL client: %v", err)
+		}
+		defer sqlClient.Close()
+		return replicationctrl.PauseGtidStrictMode(ctx, mdb, sqlClient, r.Client, logger)
+	}
+	return nil
+}
+
+// resumeGtidMode reverts the changes made by pauseGtidMode once the replay Job has completed.
+func (r *MariaDBReconciler) resumeGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+	if mdb.IsReplicationEnabled() {
+		sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+		if err != nil {
+			return fmt.Errorf("error getting SQL client: %v", err)
+		}
+		defer sqlClient.Close()
+		return replicationctrl.ResumeGtidStrictMode(ctx, mdb, sqlClient, r.Client, logger)
+	}
+	return nil
+}
+
 func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alpha1.MariaDB,
-	logger logr.Logger) (*replication.Gtid, error) {
+	logger logr.Logger) (*gtid.Gtid, error) {
 	var rawGtid string
 
 	if mdb.Spec.BootstrapFrom != nil && mdb.Spec.BootstrapFrom.VolumeSnapshotRef != nil {
@@ -145,8 +171,7 @@ func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alph
 			return nil, fmt.Errorf("error getting agent client: %v", err)
 		}
 
-		// TODO: handle galera, as the agent will not have this endpoint available
-		agentGtid, err := agentClient.Replication.GetGtid(ctx)
+		agentGtid, err := agentClient.Gtid.GetGtid(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("error getting GTID from agent: %v", err)
 		}
@@ -167,7 +192,7 @@ func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alph
 	if err != nil {
 		return nil, fmt.Errorf("error getting gtid_domain_id: %v", err)
 	}
-	gtid, err := replication.ParseGtidWithDomainId(rawGtid, *domainId, logger.WithName("gtid"))
+	gtid, err := gtid.ParseGtidWithDomainId(rawGtid, *domainId, logger.WithName("gtid"))
 	if err != nil {
 		return nil, fmt.Errorf("error parsing GTID %s: %v", rawGtid, err)
 	}
@@ -217,7 +242,7 @@ func (r *MariaDBReconciler) reconcileReplayBinlogsError(ctx context.Context, mar
 	return ctrl.Result{}, nil
 }
 
-func (r *MariaDBReconciler) validateBinlogTimeline(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, startGtid *replication.Gtid,
+func (r *MariaDBReconciler) validateBinlogTimeline(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, startGtid *gtid.Gtid,
 	strictMode bool, storageClient interfaces.BlobStorage, logger logr.Logger) error {
 	indexReader, err := storageClient.GetObjectWithOptions(ctx, binlog.BinlogIndexName)
 	if err != nil {
@@ -297,7 +322,7 @@ func (r *MariaDBReconciler) reconcileAndWaitForPITRJob(ctx context.Context, mdb 
 	return ctrl.Result{}, nil
 }
 
-func (r *MariaDBReconciler) createPITRJob(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, startGtid *replication.Gtid) error {
+func (r *MariaDBReconciler) createPITRJob(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, startGtid *gtid.Gtid) error {
 	pitr, err := r.RefResolver.PointInTimeRecovery(ctx, mdb.Spec.BootstrapFrom.PointInTimeRecoveryRef, mdb.Namespace)
 	if err != nil {
 		return fmt.Errorf("error getting PointInTimeRecovery: %v", err)
