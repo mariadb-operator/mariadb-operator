@@ -362,7 +362,7 @@ Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working 
 
 Dependencies are updated by Renovate (Mend app) with `.github/renovate.json`; Dependabot is not used. **This section is the source of truth for the grouping and automerge policy**: change it together with `.github/renovate.json`.
 
-- **Schedule**: weekdays 03:00–06:00 `Europe/Madrid`. Vulnerability fixes ignore the schedule.
+- **Schedule**: weekdays 00:00–08:00 `Europe/Madrid`, with no hourly PR limit and up to 20 open PRs. Vulnerability fixes ignore the schedule.
 - **Automerge**: every update is merged by Renovate once all PR checks are green, except **major operand updates**, which need a human. `platformAutomerge` is `false` because `main` has no required status checks, so Renovate checks CI itself before merging. The Renovate app must be allowed to bypass the `main` review requirement.
 - **Groups** (one PR each):
 
@@ -370,7 +370,8 @@ Dependencies are updated by Renovate (Mend app) with `.github/renovate.json`; De
 |-------|---------|
 | `kubernetes` | `k8s.io/*` modules (except `utils`, `klog`, `kube-openapi`), controller-runtime, controller-tools (`CONTROLLER_GEN_VERSION`), kind, `kindest/node`, kubectl, envtest (`KUBERNETES_VERSION`) |
 | `go` | `go` directive in `go.mod`, `golang` images in the Dockerfiles, devcontainer Go image |
-| `ginkgo` | `github.com/onsi/ginkgo/v2` module and CLI (`GINKGO_VERSION`) |
+| `ginkgo` | `github.com/onsi/ginkgo/v2` module and CLI (`GINKGO_VERSION`), `github.com/onsi/gomega` |
+| `azure-sdk-for-go` | `github.com/Azure/azure-sdk-for-go/*` modules |
 | `operands` | `RELATED_IMAGE_*` and `MARIADB_DEFAULT_VERSION` in the `Makefile`, together with their copies in the Helm chart `values.yaml`/`README.md`, `examples/manifests`, `config/samples`, `docs/*.md` and `.vscode/launch.json`. Major updates go to a separate `major-operands` PR |
 
 The same dependency in several files (e.g. `golangci-lint` in `make/deps.mk` and `ci.yml`) is always updated in a single PR.
