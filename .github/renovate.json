@@ -1,0 +1,188 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "timezone": "Europe/Madrid",
+  "schedule": [
+    "* 3-5 * * 1-5"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "automerge": true,
+  "platformAutomerge": false,
+  "osvVulnerabilityAlerts": true,
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "csi-driver-host-path/**",
+    "licenses/**",
+    "examples/flux/**"
+  ],
+  "ignoreDeps": [
+    "ghcr.io/mariadb-operator/mariadb-operator",
+    "mariadb/mariadb-operator-catalog"
+  ],
+  "dockerfile": {
+    "managerFilePatterns": [
+      "/^Dockerfile\\.test$/"
+    ]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^examples/manifests/.+\\.ya?ml$/",
+      "/^config/samples/.+\\.ya?ml$/",
+      "/^hack/manifests/.+\\.ya?ml$/",
+      "/^demos/.+\\.ya?ml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "description": "Versions annotated with a '# renovate: datasource=... depName=...' comment on the preceding line",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^make/[^/]+\\.mk$/",
+        "/^demos/.+/Makefile$/",
+        "/^hack/.+\\.sh$/",
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*[A-Za-z_]+\\s*(?:\\?=|=|:)\\s*\"?(?:[^\\s\":]+:)?(?<currentValue>[^\\s\":]+)\"?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}"
+    },
+    {
+      "description": "KIND node image",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^make/deploy\\.mk$/",
+        "/^hack/config/kind\\.yaml$/"
+      ],
+      "matchStrings": [
+        "(?<depName>kindest/node):(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "envtest Kubernetes version (major.minor), published as 'envtest-vX.Y.Z' releases in controller-tools",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^make/deps\\.mk$/"
+      ],
+      "matchStrings": [
+        "KUBERNETES_VERSION \\?= (?<currentValue>\\d+\\.\\d+)\\.x"
+      ],
+      "depNameTemplate": "kubernetes-envtest",
+      "packageNameTemplate": "kubernetes-sigs/controller-tools",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^envtest-v(?<version>\\d+\\.\\d+)\\.\\d+$",
+      "versioningTemplate": "loose"
+    },
+    {
+      "description": "Operand images: RELATED_IMAGE_* in the Makefile and their copies in the Helm chart README, docs and .vscode",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/",
+        "/^deploy/charts/mariadb-operator/README\\.md$/",
+        "/^docs/[^/]+\\.md$/",
+        "/^docs/docker\\.md\\.gotmpl$/",
+        "/^\\.vscode/launch\\.json$/"
+      ],
+      "matchStrings": [
+        "RELATED_IMAGE_[A-Z_]+_NAME \\?= (?<depName>\\S+)\\nRELATED_IMAGE_[A-Z_]+_VERSION \\?= (?<currentValue>\\S+)",
+        "\"repository\":\"(?<depName>[^\"]+)\",\"tag\":\"(?<currentValue>[^\"]+)\"",
+        "(?:\\n\\s*image: |<code>|\"RELATED_IMAGE_[A-Z_]+\": \")(?<depName>mariadb|mariadb/maxscale|prom/mysqld-exporter|mariadb/maxscale-prometheus-exporter-ubi):(?<currentValue>[^\\s\"<]+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Default MariaDB version (major.minor), kept in sync with the MariaDB operand image",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/",
+        "/^deploy/charts/mariadb-operator/values\\.yaml$/",
+        "/^deploy/charts/mariadb-operator/README\\.md$/",
+        "/^\\.vscode/launch\\.json$/"
+      ],
+      "matchStrings": [
+        "(?:MARIADB_DEFAULT_VERSION \\?= |mariadbDefaultVersion: \"|\"mariadbDefaultVersion\":\"|config\\.mariadbDefaultVersion \\| string \\| `\"|\"MARIADB_DEFAULT_VERSION\": \")(?<currentValue>\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "mariadb",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Kubernetes libraries and tools sharing the Kubernetes release cycle",
+      "groupName": "kubernetes",
+      "matchPackageNames": [
+        "k8s.io/**",
+        "!k8s.io/utils",
+        "!k8s.io/klog/**",
+        "!k8s.io/kube-openapi",
+        "sigs.k8s.io/controller-runtime",
+        "sigs.k8s.io/controller-tools",
+        "sigs.k8s.io/kind",
+        "kindest/node",
+        "kubernetes/kubernetes",
+        "kubernetes-sigs/controller-tools"
+      ]
+    },
+    {
+      "description": "Go toolchain: go.mod directive, golang builder images and devcontainer image",
+      "groupName": "go",
+      "matchDepNames": [
+        "go",
+        "golang",
+        "mcr.microsoft.com/devcontainers/go"
+      ]
+    },
+    {
+      "description": "Devcontainer Go image also publishes image-version tags (e.g. 2.x-bookworm): only follow Go 1.x",
+      "matchDepNames": [
+        "mcr.microsoft.com/devcontainers/go"
+      ],
+      "allowedVersions": "<2"
+    },
+    {
+      "description": "Ginkgo library and CLI",
+      "groupName": "ginkgo",
+      "matchPackageNames": [
+        "github.com/onsi/ginkgo/v2"
+      ]
+    },
+    {
+      "description": "Operand images: Makefile RELATED_IMAGE_* bumped together with examples, Helm chart and docs",
+      "groupName": "operands",
+      "matchDepNames": [
+        "mariadb",
+        "mariadb/maxscale",
+        "prom/mysqld-exporter",
+        "mariadb/maxscale-prometheus-exporter-ubi"
+      ]
+    },
+    {
+      "description": "MaxScale tags carry a build suffix (e.g. 23.08.13-2)",
+      "matchDepNames": [
+        "mariadb/maxscale"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<build>\\d+))?$"
+    },
+    {
+      "description": "Major operand updates require manual review",
+      "matchDepNames": [
+        "mariadb",
+        "mariadb/maxscale",
+        "prom/mysqld-exporter",
+        "mariadb/maxscale-prometheus-exporter-ubi"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    }
+  ]
+}

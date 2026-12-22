@@ -11,6 +11,7 @@ on:
       - "deploy/charts/**"
 
 env:
+  # renovate: datasource=github-releases depName=helm/helm
   HELM_VERSION: "v3.19.2"
 
 jobs:

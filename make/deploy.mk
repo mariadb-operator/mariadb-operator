@@ -90,6 +90,7 @@ delete-pod: ## Continiously delete a Pod.
 
 ##@ Install
 
+# renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
 PROMETHEUS_VERSION ?= "70.0.2"
 
 .PHONY: install-prometheus-crds
@@ -100,21 +101,25 @@ install-prometheus-crds: cluster-ctx  ## Install Prometheus CRDs.
 install-prometheus: helm cluster-ctx ## Install kube-prometheus-stack helm chart.
 	@PROMETHEUS_VERSION=$(PROMETHEUS_VERSION) HELM=$(HELM) ./hack/install_prometheus.sh
 
+# renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
 CERT_MANAGER_VERSION ?= "v1.17.1"
 .PHONY: install-cert-manager
 install-cert-manager: helm cluster-ctx ## Install cert-manager helm chart.
 	@CERT_MANAGER_VERSION=$(CERT_MANAGER_VERSION) HELM=$(HELM) ./hack/install_cert_manager.sh
 
+# renovate: datasource=helm depName=trust-manager registryUrl=https://charts.jetstack.io
 TRUST_MANAGER_VERSION ?= "v0.16.0"
 .PHONY: install-trust-manager
 install-trust-manager: helm cluster-ctx install-cert-manager ## Install trust-manager helm chart.
 	@TRUST_MANAGER_VERSION=$(TRUST_MANAGER_VERSION) HELM=$(HELM) ./hack/install_trust_manager.sh
 
+# renovate: datasource=helm depName=metallb registryUrl=https://metallb.github.io/metallb
 METALLB_VERSION ?= "0.15.3"
 .PHONY: install-metallb
 install-metallb: require-host-mode helm cluster-ctx ## Install metallb helm chart.
 	@METALLB_VERSION=$(METALLB_VERSION) HELM=$(HELM) ./hack/install_metallb.sh
 
+# renovate: datasource=helm depName=minio registryUrl=https://charts.min.io
 MINIO_VERSION ?= "5.4.0"
 .PHONY: install-minio
 install-minio: helm cert-minio ## Install minio helm chart.
