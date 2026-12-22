@@ -76,7 +76,7 @@ mariadb-operator/
 ├── docs/                    # Feature docs + generated api_reference.md
 ├── examples/                # Example manifests (incl. multi-cluster/) and Flux GitOps setup
 ├── hack/                    # Dev/CI scripts (install_*.sh, config/, manifests/)
-├── make/                    # Modular Makefiles: build, deploy, deps, dev, docs, gen, helm, mode, net, pki, azure
+├── make/                    # Modular Makefiles: build, deploy, deps, dev, docs, gen, helm, mode, net, pki, azure, renovate
 ├── test/e2e/                # E2E tests (Ginkgo) + test/utils/ — do NOT add new E2E tests for now
 └── csi-driver-host-path/    # Vendored submodule — ignore
 ```
@@ -109,6 +109,7 @@ The root `Makefile` includes `make/*.mk`. Run `make help` (or bare `make`) to li
 | `make crd-size` | Fail if generated CRDs exceed 900KB (K8s hard limit is 1MB) |
 | `make dump` | Dump cluster state (CRs, pods, events, logs) for debugging |
 | `make release` | Test release locally with goreleaser |
+| `make renovate-validate` / `renovate-dry-run` | Validate the Renovate config / print the update branches it would create |
 
 Pass extra Ginkgo args with `TEST_ARGS`, e.g. `make test-int TEST_ARGS="--focus='some spec'"` or `TEST_ARGS="--label-filter=basic"`.
 
@@ -391,7 +392,12 @@ FOO_VERSION ?= v1.2.3
 
 **Codegen**: updates to codegen tools (controller-gen, crd-ref-docs, helm-docs, kustomize) can change generated files. The Artifacts job then fails and the PR is not merged: check out the Renovate branch, run `make gen` and push.
 
-Validate config changes with `npx --yes --package renovate -- renovate-config-validator --strict .github/renovate.json`.
+**Validating changes** to `.github/renovate.json` or to any `# renovate:` annotation, before pushing (both need Docker only):
+
+1. `make renovate-validate`: strict schema validation of `.github/renovate.json`. It must print `Config validated successfully`.
+2. `make renovate-dry-run`: runs Renovate against the working tree, including uncommitted changes, without touching GitHub. It prints one line per planned update: `<branch>  <dep> <current> -> <new> [<updateType>]  <file>`. Set `GITHUB_COM_TOKEN` (e.g. `GITHUB_COM_TOKEN=$(gh auth token)`) or GitHub-hosted dependencies are skipped because of rate limits. The full debug log is written to `bin/renovate-dry-run.log`.
+
+In the dry-run output, check that a new or changed dependency shows up, that it lands in the expected branch (`renovate/<group>` for groups) and that it is updated in every file that has a copy of it. A dependency that is missing from the output was either not detected or is already up to date: search the log for its `depName` to see which.
 
 ## CI — what a PR must pass
 

@@ -80,3 +80,4 @@ include make/mode.mk
 include make/net.mk
 include make/pki.mk
 include make/azure.mk
+include make/renovate.mk
