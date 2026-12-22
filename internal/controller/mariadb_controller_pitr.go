@@ -290,11 +290,43 @@ func (r *MariaDBReconciler) reconcileAndWaitForPITRJob(ctx context.Context, mdb 
 			return ctrl.Result{}, fmt.Errorf("error getting PointInTimeRecovery Job: %v", err)
 		}
 	}
+	if jobpkg.IsJobFailed(&job) {
+		errMsg := pitrJobFailedMessage(&job)
+		logger.Error(errors.New(errMsg), "Error replaying binlogs")
+		r.Recorder.Eventf(mdb, &job, corev1.EventTypeWarning, mariadbv1alpha1.ReasonBinlogReplayError,
+			mariadbv1alpha1.ReasonBinlogReplayError, "%s", errMsg)
+
+		if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
+			condition.SetReplayBinlogsError(status, errMsg)
+			return nil
+		}); err != nil {
+			return ctrl.Result{}, fmt.Errorf("error patching MariaDB status: %v", err)
+		}
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
 	if !jobpkg.IsJobComplete(&job) {
 		logger.V(1).Info("PointInTimeRecovery job not completed. Requeuing...")
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 	return ctrl.Result{}, nil
+}
+
+// pitrJobFailedMessage describes a failed PointInTimeRecovery Job using its Failed condition.
+func pitrJobFailedMessage(job *batchv1.Job) string {
+	msg := fmt.Sprintf("PointInTimeRecovery Job %s failed", job.Name)
+	for _, c := range job.Status.Conditions {
+		if c.Type != batchv1.JobFailed || c.Status != corev1.ConditionTrue {
+			continue
+		}
+		if c.Message != "" {
+			msg += ": " + c.Message
+		}
+		if c.Reason != "" {
+			msg += fmt.Sprintf(" (%s)", c.Reason)
+		}
+		break
+	}
+	return msg
 }
 
 func (r *MariaDBReconciler) createPITRJob(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, startGtid *replication.Gtid) error {
