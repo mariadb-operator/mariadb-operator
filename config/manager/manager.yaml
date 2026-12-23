@@ -45,7 +45,7 @@ spec:
               name: health
           env:
             - name: RELATED_IMAGE_MARIADB
-              value: mariadb:11.4.5
+              value: mariadb:12.3.3
             - name: RELATED_IMAGE_MARIADB_NAME
               value: mariadb
             - name: RELATED_IMAGE_MAXSCALE
@@ -59,7 +59,7 @@ spec:
             - name: MARIADB_GALERA_LIB_PATH
               value: /usr/lib64/galera/libgalera_smm.so
             - name: MARIADB_DEFAULT_VERSION
-              value: "11.4"
+              value: "12.3"
             - name: WATCH_NAMESPACE
               valueFrom:
                 fieldRef:
