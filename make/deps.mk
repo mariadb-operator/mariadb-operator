@@ -48,7 +48,7 @@ CRD_REF_DOCS_VERSION ?= v0.2.0
 # renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.+)$
 FLUX_VERSION ?= 0.41.2
 # renovate: datasource=github-releases depName=jqlang/jq versioning=regex:^jq-(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?$
-JQ_VERSION ?= jq-1.7
+JQ_VERSION ?= jq-1.8.2
 # renovate: datasource=github-releases depName=mikefarah/yq
 YQ_VERSION ?= v4.18.1
 # renovate: datasource=go depName=github.com/norwoodj/helm-docs
