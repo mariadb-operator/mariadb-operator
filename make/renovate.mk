@@ -15,7 +15,7 @@ renovate-validate: ## Validate the Renovate configuration.
 renovate-dry-run: jq $(LOCALBIN) ## Run Renovate in dry-run mode against the working tree and print the planned branches. Set GITHUB_COM_TOKEN to avoid GitHub rate limits.
 	@git ls-files -z -co --exclude-standard | tar --null -T - -c | \
 	$(DOCKER) run --rm -i -e GITHUB_COM_TOKEN -e LOG_LEVEL=debug -e LOG_FORMAT=json --entrypoint sh $(RENOVATE_IMG) -c \
-		'mkdir -p /tmp/repo && cd /tmp/repo && tar -x && git init -q && git add -A && \
+		'mkdir -p /tmp/repo && cd /tmp/repo && tar -x && git init -q && git add --force -A && \
 		git -c user.name=renovate -c user.email=renovate@localhost commit -qm local && \
 		renovate --platform=local --dry-run=lookup' > $(RENOVATE_LOG) 2>&1 || \
 		{ tail -n 20 $(RENOVATE_LOG); exit 1; }
