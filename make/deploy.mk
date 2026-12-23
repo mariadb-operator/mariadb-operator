@@ -108,7 +108,7 @@ install-cert-manager: helm cluster-ctx ## Install cert-manager helm chart.
 	@CERT_MANAGER_VERSION=$(CERT_MANAGER_VERSION) HELM=$(HELM) ./hack/install_cert_manager.sh
 
 # renovate: datasource=helm depName=trust-manager registryUrl=https://charts.jetstack.io
-TRUST_MANAGER_VERSION ?= "v0.16.0"
+TRUST_MANAGER_VERSION ?= "v0.26.0"
 .PHONY: install-trust-manager
 install-trust-manager: helm cluster-ctx install-cert-manager ## Install trust-manager helm chart.
 	@TRUST_MANAGER_VERSION=$(TRUST_MANAGER_VERSION) HELM=$(HELM) ./hack/install_trust_manager.sh
