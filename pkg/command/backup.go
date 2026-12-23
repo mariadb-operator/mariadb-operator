@@ -634,7 +634,7 @@ func (b *BackupCommand) mariadbBinlogArgs(mariadb *mariadbv1alpha1.MariaDB) ([]s
 	}
 	var connectionFlagOpts []ConnectionFlagOpt
 	// In the standalone topology the replay targets the single Pod, which is the one archiving the binary logs.
-	if !mariadb.IsReplicationEnabled() && !mariadb.IsGaleraEnabled() {
+	if !mariadb.IsHAEnabled() {
 		host := statefulset.PodFQDNWithService(mariadb.ObjectMeta, 0, mariadb.InternalServiceKey().Name)
 		connectionFlagOpts = append(connectionFlagOpts, WithHostConnectionFlag(host))
 	}
