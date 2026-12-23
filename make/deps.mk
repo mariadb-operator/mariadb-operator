@@ -26,7 +26,7 @@ HELM_DOCS ?= $(LOCALBIN)/helm-docs
 ## Tool Versions
 KUBERNETES_VERSION ?= 1.36.x
 # renovate: datasource=github-releases depName=helm/helm
-HELM_VERSION ?= v3.22.2
+HELM_VERSION ?= v4.3.3
 # renovate: datasource=go depName=sigs.k8s.io/kind
 KIND_VERSION ?= v0.32.0
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
