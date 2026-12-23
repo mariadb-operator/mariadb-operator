@@ -93,7 +93,7 @@ spec:
                 description: ImagePullSecrets is the list of pull Secrets to be used
                   to pull the image.
                 items:
-                  description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#localobjectreference-v1-core.'
+                  description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#localobjectreference-v1-core.'
                   properties:
                     name:
                       default: ""
@@ -463,14 +463,14 @@ spec:
                     description: Volume is a Kubernetes volume specification.
                     properties:
                       csi:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#csivolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#csivolumesource-v1-core.'
                         properties:
                           driver:
                             type: string
                           fsType:
                             type: string
                           nodePublishSecretRef:
-                            description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#localobjectreference-v1-core.'
+                            description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#localobjectreference-v1-core.'
                             properties:
                               name:
                                 default: ""
@@ -486,7 +486,7 @@ spec:
                         - driver
                         type: object
                       emptyDir:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#emptydirvolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#emptydirvolumesource-v1-core.'
                         properties:
                           medium:
                             description: StorageMedium defines ways that storage can
@@ -500,7 +500,7 @@ spec:
                             x-kubernetes-int-or-string: true
                         type: object
                       hostPath:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#hostpathvolumesource-v1-core'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#hostpathvolumesource-v1-core'
                         properties:
                           path:
                             type: string
@@ -510,7 +510,7 @@ spec:
                         - path
                         type: object
                       nfs:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#nfsvolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#nfsvolumesource-v1-core.'
                         properties:
                           path:
                             type: string
@@ -523,7 +523,7 @@ spec:
                         - server
                         type: object
                       persistentVolumeClaim:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#persistentvolumeclaimvolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#persistentvolumeclaimvolumesource-v1-core.'
                         properties:
                           claimName:
                             type: string
@@ -802,14 +802,14 @@ spec:
                     description: Volume is a Kubernetes volume specification.
                     properties:
                       csi:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#csivolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#csivolumesource-v1-core.'
                         properties:
                           driver:
                             type: string
                           fsType:
                             type: string
                           nodePublishSecretRef:
-                            description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#localobjectreference-v1-core.'
+                            description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#localobjectreference-v1-core.'
                             properties:
                               name:
                                 default: ""
@@ -825,7 +825,7 @@ spec:
                         - driver
                         type: object
                       emptyDir:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#emptydirvolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#emptydirvolumesource-v1-core.'
                         properties:
                           medium:
                             description: StorageMedium defines ways that storage can
@@ -839,7 +839,7 @@ spec:
                             x-kubernetes-int-or-string: true
                         type: object
                       hostPath:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#hostpathvolumesource-v1-core'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#hostpathvolumesource-v1-core'
                         properties:
                           path:
                             type: string
@@ -849,7 +849,7 @@ spec:
                         - path
                         type: object
                       nfs:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#nfsvolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#nfsvolumesource-v1-core.'
                         properties:
                           path:
                             type: string
@@ -862,7 +862,7 @@ spec:
                         - server
                         type: object
                       persistentVolumeClaim:
-                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#persistentvolumeclaimvolumesource-v1-core.'
+                        description: 'Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#persistentvolumeclaimvolumesource-v1-core.'
                         properties:
                           claimName:
                             type: string

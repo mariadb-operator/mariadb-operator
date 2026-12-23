@@ -514,7 +514,7 @@ type TLS struct {
 	ServerCertAdditionalNames []string `json:"serverCertAdditionalNames,omitempty"`
 }
 
-// Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#volume-v1-core.
+// Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#volume-v1-core.
 type MariaDBVolumeSource struct {
 	VolumeSource `json:",inline"`
 	// +optional
@@ -529,7 +529,7 @@ func (v MariaDBVolumeSource) ToKubernetesType() corev1.VolumeSource {
 	return volumeSource
 }
 
-// Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#volume-v1-core.
+// Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#volume-v1-core.
 type MariaDBVolume struct {
 	MariaDBVolumeSource `json:",inline"`
 	Name                string `json:"name"`
@@ -542,7 +542,7 @@ func (v MariaDBVolume) ToKubernetesType() corev1.Volume {
 	}
 }
 
-// MariaDBPodTemplate defines a template for MariaDB Pods. Refer to the Kubernetes dos: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.38/#pod-v1-core.
+// MariaDBPodTemplate defines a template for MariaDB Pods. Refer to the Kubernetes dos: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#pod-v1-core.
 type MariaDBPodTemplate struct {
 	// PodMetadata defines extra metadata for the Pod.
 	// +optional

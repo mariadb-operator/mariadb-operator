@@ -1,7 +1,7 @@
 ##@ Generate - Controller gen
 
 # renovate: datasource=github-releases depName=kubernetes/kubernetes extractVersion=^(?<version>v\d+\.\d+)\.\d+$
-KUBE_API_VERSION ?= v1.38
+KUBE_API_VERSION ?= v1.36
 .PHONY: kube-api-version
 kube-api-version: ## Update Kubernetes version in links available in API docs.
 	@KUBE_API_VERSION=$(KUBE_API_VERSION) ./hack/kube_api_version.sh
