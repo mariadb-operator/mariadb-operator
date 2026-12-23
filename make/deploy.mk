@@ -102,7 +102,7 @@ install-prometheus: helm cluster-ctx ## Install kube-prometheus-stack helm chart
 	@PROMETHEUS_VERSION=$(PROMETHEUS_VERSION) HELM=$(HELM) ./hack/install_prometheus.sh
 
 # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
-CERT_MANAGER_VERSION ?= "v1.17.1"
+CERT_MANAGER_VERSION ?= "v1.22.0"
 .PHONY: install-cert-manager
 install-cert-manager: helm cluster-ctx ## Install cert-manager helm chart.
 	@CERT_MANAGER_VERSION=$(CERT_MANAGER_VERSION) HELM=$(HELM) ./hack/install_cert_manager.sh
