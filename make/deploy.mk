@@ -114,7 +114,7 @@ install-trust-manager: helm cluster-ctx install-cert-manager ## Install trust-ma
 	@TRUST_MANAGER_VERSION=$(TRUST_MANAGER_VERSION) HELM=$(HELM) ./hack/install_trust_manager.sh
 
 # renovate: datasource=helm depName=metallb registryUrl=https://metallb.github.io/metallb
-METALLB_VERSION ?= "0.15.3"
+METALLB_VERSION ?= "0.16.2"
 .PHONY: install-metallb
 install-metallb: require-host-mode helm cluster-ctx ## Install metallb helm chart.
 	@METALLB_VERSION=$(METALLB_VERSION) HELM=$(HELM) ./hack/install_metallb.sh
