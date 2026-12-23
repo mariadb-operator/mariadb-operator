@@ -26,6 +26,27 @@ jobs:
           concurrent_skipping: false
           skip_after_successful_duplicate: false
 
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Workflow-only PRs are no-ops for the other jobs, so they get no
+      # other validation. Lint the workflows themselves instead.
+      # Shellcheck findings are filtered in .github/actionlint.yaml.
+      - name: Lint GitHub Actions workflows
+        env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint
+          ACTIONLINT_VERSION: "v1.7.12"
+        run: |
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -o "/tmp/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" | grep " actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" > /tmp/actionlint.checksum
+          (cd /tmp && sha256sum -c actionlint.checksum)
+          tar -xz -f "/tmp/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -C /tmp actionlint
+          /tmp/actionlint -config-file .github/actionlint.yaml .github/workflows/*.yml
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -118,11 +139,15 @@ jobs:
 
       - name: Determine test
         id: test
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
+          if [[ "$EVENT_NAME" == "push" && "$REF" == "refs/heads/main" ]]; then
             echo "Detected push to main. Running full tests."
             echo "type=full" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event_name }}" == "pull_request" && "${{ github.head_ref }}" =~ ^(release|feature|fix).*$ ]]; then
+          elif [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REF" =~ ^(release|feature|fix).*$ ]]; then
             echo "Detected PR from release, feature or fix branch. Running full tests."
             echo "type=full" >> "$GITHUB_OUTPUT"
           else
