@@ -15,6 +15,10 @@
   "automerge": true,
   "platformAutomerge": false,
   "osvVulnerabilityAlerts": true,
+  "semanticCommits": "disabled",
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": "1 day"
+  },
   "postUpdateOptions": [
     "gomodTidy"
   ],
@@ -22,7 +26,8 @@
     "**/node_modules/**",
     "csi-driver-host-path/**",
     "licenses/**",
-    "examples/flux/**"
+    "examples/flux/**",
+    "hack/manifests/catalog/**"
   ],
   "ignoreDeps": [
     "ghcr.io/mariadb-operator/mariadb-operator",
@@ -136,6 +141,17 @@
         "kubernetes/kubernetes",
         "kubernetes-sigs/controller-tools"
       ]
+    },
+    {
+      "description": "Kubernetes API docs version in make/gen.mk: the bump only rewrites doc links, so a human must run make gen afterwards. Kept out of the kubernetes group so the automated flow is not broken by the resulting Artifacts failure",
+      "groupName": "docs",
+      "matchDepNames": [
+        "kubernetes/kubernetes"
+      ],
+      "matchFileNames": [
+        "make/gen.mk"
+      ],
+      "automerge": false
     },
     {
       "description": "Go toolchain: go.mod directive, golang builder images and devcontainer image",
