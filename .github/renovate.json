@@ -23,7 +23,6 @@
     "gomodTidy"
   ],
   "ignorePaths": [
-    "**/node_modules/**",
     "csi-driver-host-path/**",
     "licenses/**",
     "examples/flux/**",
