@@ -359,47 +359,6 @@ Reading PRs and issues, and pushing or posting when asked, goes through one of t
 
 Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working from a fork, as the bare command can resolve to the fork instead.
 
-## Dependency updates (Renovate)
-
-Dependencies are updated by Renovate (Mend app) with `.github/renovate.json`; Dependabot is not used. **This section is the source of truth for the grouping and automerge policy**: change it together with `.github/renovate.json`.
-
-- **Schedule**: weekdays 00:00–08:00 `Europe/Madrid`, with no hourly PR limit and up to 20 open PRs. Vulnerability fixes ignore the schedule and wait at least 1 day after release (`vulnerabilityAlerts.minimumReleaseAge`).
-- **Automerge**: every update is merged by Renovate once all PR checks are green, except **major operand updates** and the **`docs` group**, which need a human. `platformAutomerge` is `false` because `main` has no required status checks, so Renovate checks CI itself before merging. The Renovate app must be allowed to bypass the `main` review requirement. Renovate commits are not semantic (`semanticCommits: disabled`).
-- **Groups** (one PR each):
-
-| Group | Members |
-|-------|---------|
-| `kubernetes` | `k8s.io/*` modules (except `utils`, `klog`, `kube-openapi`), controller-runtime, controller-tools (`CONTROLLER_GEN_VERSION`), kind, `kindest/node`, kubectl, envtest (`KUBERNETES_VERSION`) |
-| `docs` | `KUBE_API_VERSION` in `make/gen.mk` only (major.minor of `kubernetes/kubernetes`). Never automerged: the bump only rewrites doc links, so Artifacts fails until a human runs `make gen` on the Renovate branch and pushes |
-| `go` | `go` directive in `go.mod`, `golang` images in the Dockerfiles, devcontainer Go image |
-| `ginkgo` | `github.com/onsi/ginkgo/v2` module and CLI (`GINKGO_VERSION`), `github.com/onsi/gomega` |
-| `azure-sdk-for-go` | `github.com/Azure/azure-sdk-for-go/*` modules |
-| `operands` | `RELATED_IMAGE_*` and `MARIADB_DEFAULT_VERSION` in the `Makefile`, together with their copies in the Helm chart `values.yaml`/`README.md`, `examples/manifests`, `config/samples`, `config/manager/manager.yaml`, `docs/*.md` and `.vscode/launch.json`. Major updates go to a separate `major-operands` PR |
-
-The same dependency in several files (e.g. `golangci-lint` in `make/deps.mk` and `ci.yml`) is always updated in a single PR.
-
-**Where versions are detected**: built-in managers cover `go.mod`, Dockerfiles, GitHub Actions, the devcontainer, Helm values, kustomizations and Kubernetes manifests in `examples/manifests`, `config/samples`, `hack/manifests` and `demos`. Everything else uses the `customManagers` in `.github/renovate.json`.
-
-**Pinning a new version** in `make/*.mk`, `demos/**/Makefile`, `hack/*.sh` or a workflow `env`: add the annotation on the line right above the variable. The optional fields go in this order:
-
-```makefile
-# renovate: datasource=<datasource> depName=<name> [registryUrl=<url>] [versioning=<versioning>] [extractVersion=<regex>]
-FOO_VERSION ?= v1.2.3
-```
-
-**Adding an operand image**: keep its `RELATED_IMAGE_<X>_NAME` line right above `RELATED_IMAGE_<X>_VERSION` in the `Makefile`, and add the image name to the `operands` package rules and to the docs regex in `.github/renovate.json`.
-
-**Not managed by Renovate** (update by hand): `MARIADB_DOCKER_COMMIT_HASH` (needs `make embed-entrypoint`), the operator's own images, `examples/flux`, `hack/manifests/catalog` (local OLM catalog dev fixture with unpublished images) and `docs/releases` and the `hack/migrate_*.sh` scripts.
-
-**Codegen**: updates to codegen tools (controller-gen, crd-ref-docs, helm-docs, kustomize) can change generated files. The Artifacts job then fails and the PR is not merged: check out the Renovate branch, run `make gen` and push.
-
-**Validating changes** to `.github/renovate.json` or to any `# renovate:` annotation, before pushing (both need Docker only):
-
-1. `make renovate-validate`: strict schema validation of `.github/renovate.json`. It must print `Config validated successfully`.
-2. `make renovate-dry-run`: runs Renovate against the working tree, including uncommitted changes, without touching GitHub. It prints one line per planned update: `<branch>  <dep> <current> -> <new> [<updateType>]  <file>`. Set `GITHUB_COM_TOKEN` (e.g. `GITHUB_COM_TOKEN=$(gh auth token)`) or GitHub-hosted dependencies are skipped because of rate limits. The full debug log is written to `bin/renovate-dry-run.log`.
-
-In the dry-run output, check that a new or changed dependency shows up, that it lands in the expected branch (`renovate/<group>` for groups) and that it is updated in every file that has a copy of it. A dependency that is missing from the output was either not detected or is already up to date: search the log for its `depName` to see which.
-
 ## CI — what a PR must pass
 
 `.github/workflows/ci.yml` (docs/examples/markdown-only changes are skipped by a noop detector):
