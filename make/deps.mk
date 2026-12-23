@@ -52,7 +52,7 @@ JQ_VERSION ?= jq-1.8.2
 # renovate: datasource=github-releases depName=mikefarah/yq
 YQ_VERSION ?= v4.55.1
 # renovate: datasource=go depName=github.com/norwoodj/helm-docs
-HELM_DOCS_VERSION ?= v1.14.2
+HELM_DOCS_VERSION ?= v1.16.1
 
 .PHONY: kind
 kind: $(KIND) ## Download kind locally if necessary.
