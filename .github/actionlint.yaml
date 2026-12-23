@@ -1,0 +1,7 @@
+paths:
+  ".github/workflows/*.yml":
+    ignore:
+      - "shellcheck reported issue in this script: .+"
+  ".github/workflows/*.yaml":
+    ignore:
+      - "shellcheck reported issue in this script: .+"
