@@ -278,7 +278,7 @@ Where to look when working on a specific feature:
 
 | Feature | Docs | Key code |
 |---------|------|----------|
-| Replication | `docs/replication.md` | `pkg/replication/`, `pkg/controller/replication/`, `api/v1alpha1/mariadb_replication_types.go` |
+| Replication | `docs/replication.md` | `pkg/gtid/`, `pkg/controller/replication/`, `api/v1alpha1/mariadb_replication_types.go` |
 | Galera | `docs/galera.md` | `pkg/galera/`, `pkg/controller/galera/`, `cmd/agent`, `cmd/init` |
 | Multi-cluster topology | `docs/multi-cluster.md` | `api/v1alpha1/mariadb_multi_cluster_types.go`, `internal/controller/mariadb_controller_multicluster*.go`, `examples/manifests/multi-cluster/` |
 | ExternalMariaDB | `docs/external_mariadb.md` | `api/v1alpha1/external_mariadb_types.go` |
@@ -401,7 +401,7 @@ Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working 
 
 ### Database availability and data loss
 
-- Be extremely careful in replica recovery, switchover and Galera recovery logic (`pkg/replication/`, `pkg/galera/`, `pkg/controller/galera/`): wrong sequencing risks split-brain or unrecoverable clusters. Quorum-affecting operations must check cluster state first.
+- Be extremely careful in replica recovery, switchover and Galera recovery logic (`pkg/controller/replication/`, `pkg/galera/`, `pkg/controller/galera/`): wrong sequencing risks split-brain or unrecoverable clusters. Quorum-affecting operations must check cluster state first.
 - When changing primaries or writing to a primary, ensure replicas are in sync (`WaitForReplicaGtid`) before proceeding.
 - Do not weaken backup/restore semantics: PITR depends on gapless binlog archival; restore flows coordinate multi-step sequences that must not be interrupted mid-way.
 - Do not remove or reorder finalizer logic casually — it implements ordered cleanup of SQL resources, PVCs and snapshots (mechanism under Kubernetes best practices).
