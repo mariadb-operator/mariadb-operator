@@ -1057,6 +1057,11 @@ type Exporter struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	PriorityClassName *string `json:"priorityClassName,omitempty" webhook:"inmutable"`
+	// ServiceAccountName is the name of the ServiceAccount to be used by the exporter Pods.
+	// It must exist in the same namespace. If not set, the namespace's default ServiceAccount is used.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	ServiceAccountName *string `json:"serviceAccountName,omitempty"`
 }
 
 // CertificateStatus represents the current status of a TLS certificate.

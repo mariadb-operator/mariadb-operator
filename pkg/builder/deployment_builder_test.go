@@ -8,6 +8,7 @@ import (
 	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -919,6 +920,82 @@ func TestExporterArgs(t *testing.T) {
 			args := deploy.Spec.Template.Spec.Containers[0].Args
 			if !reflect.DeepEqual(tt.wantArgs, args) {
 				t.Errorf("unexpected Args, want: %v got: %v", tt.wantArgs, args)
+			}
+		})
+	}
+}
+
+func TestExporterServiceAccountName(t *testing.T) {
+	builder := newDefaultTestBuilder(t)
+	objMeta := metav1.ObjectMeta{
+		Name:      "mariadb-metrics-service-account",
+		Namespace: "test",
+	}
+
+	tests := []struct {
+		name               string
+		mariadb            *mariadbv1alpha1.MariaDB
+		maxscale           *mariadbv1alpha1.MaxScale
+		wantServiceAccount string
+	}{
+		{
+			name: "No ServiceAccountName",
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: objMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Metrics: &mariadbv1alpha1.MariadbMetrics{
+						Enabled: true,
+					},
+				},
+			},
+			wantServiceAccount: "",
+		},
+		{
+			name: "ServiceAccountName",
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: objMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Metrics: &mariadbv1alpha1.MariadbMetrics{
+						Enabled: true,
+						Exporter: mariadbv1alpha1.Exporter{
+							ServiceAccountName: ptr.To("exporter"),
+						},
+					},
+				},
+			},
+			wantServiceAccount: "exporter",
+		},
+		{
+			name: "MaxScale ServiceAccountName",
+			maxscale: &mariadbv1alpha1.MaxScale{
+				ObjectMeta: objMeta,
+				Spec: mariadbv1alpha1.MaxScaleSpec{
+					Metrics: &mariadbv1alpha1.MaxScaleMetrics{
+						Enabled: true,
+						Exporter: mariadbv1alpha1.Exporter{
+							ServiceAccountName: ptr.To("exporter"),
+						},
+					},
+				},
+			},
+			wantServiceAccount: "exporter",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var deploy *appsv1.Deployment
+			var err error
+			if tt.maxscale != nil {
+				deploy, err = builder.BuildMaxScaleExporterDeployment(tt.maxscale, nil)
+			} else {
+				deploy, err = builder.BuildExporterDeployment(tt.mariadb, nil)
+			}
+			if err != nil {
+				t.Fatalf("unexpected error building Deployment: %v", err)
+			}
+			if got := deploy.Spec.Template.Spec.ServiceAccountName; got != tt.wantServiceAccount {
+				t.Errorf("unexpected ServiceAccountName, want: %q  got: %q", tt.wantServiceAccount, got)
 			}
 		})
 	}

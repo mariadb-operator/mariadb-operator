@@ -232,12 +232,13 @@ func (b *Builder) exporterPodTemplate(objMeta metav1.ObjectMeta, exporter *maria
 			Containers: []corev1.Container{
 				*container,
 			},
-			Volumes:           opts.volumes,
-			SecurityContext:   securityContext,
-			Affinity:          ptr.To(affinity.ToKubernetesType()),
-			NodeSelector:      exporter.NodeSelector,
-			Tolerations:       exporter.Tolerations,
-			PriorityClassName: ptr.Deref(exporter.PriorityClassName, ""),
+			Volumes:            opts.volumes,
+			SecurityContext:    securityContext,
+			Affinity:           ptr.To(affinity.ToKubernetesType()),
+			NodeSelector:       exporter.NodeSelector,
+			Tolerations:        exporter.Tolerations,
+			PriorityClassName:  ptr.Deref(exporter.PriorityClassName, ""),
+			ServiceAccountName: ptr.Deref(exporter.ServiceAccountName, ""),
 		},
 	}, nil
 }
