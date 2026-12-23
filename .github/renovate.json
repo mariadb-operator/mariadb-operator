@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended"
   ],
+  "mode": "full",
   "timezone": "Europe/Madrid",
   "schedule": [
     "* 0-7 * * 1-5"
