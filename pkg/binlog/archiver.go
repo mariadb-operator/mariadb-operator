@@ -88,6 +88,11 @@ func (a *Archiver) archiveTick(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("error getting MariaDB: %v", err)
 	}
+	// Gate on the archiver Pod first: replicas must exit early, otherwise a PITR lookup
+	// failure on every Pod would patch the shared status and emit duplicate events.
+	if !a.shouldArchiveBinlogs(mdb) {
+		return nil
+	}
 	pitr, err := a.getPointInTimeRecovery(ctx, mdb)
 	if err != nil {
 		// Surface it in the status and events, otherwise a missing or misnamed PointInTimeRecovery
@@ -96,9 +101,6 @@ func (a *Archiver) archiveTick(ctx context.Context) error {
 		if err := a.updateStatusWithError(ctx, mdb, err); err != nil {
 			return fmt.Errorf("error updating status with error: %v", err)
 		}
-		return nil
-	}
-	if !a.shouldArchiveBinlogs(mdb) {
 		return nil
 	}
 	archiveErr := a.archiveBinaryLogs(ctx, mdb, pitr)
