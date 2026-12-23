@@ -91,12 +91,14 @@
         "/^deploy/charts/mariadb-operator/README\\.md$/",
         "/^docs/[^/]+\\.md$/",
         "/^docs/docker\\.md\\.gotmpl$/",
-        "/^\\.vscode/launch\\.json$/"
+        "/^\\.vscode/launch\\.json$/",
+        "/^config/manager/manager\\.yaml$/"
       ],
       "matchStrings": [
         "RELATED_IMAGE_[A-Z_]+_NAME \\?= (?<depName>\\S+)\\nRELATED_IMAGE_[A-Z_]+_VERSION \\?= (?<currentValue>\\S+)",
         "\"repository\":\"(?<depName>[^\"]+)\",\"tag\":\"(?<currentValue>[^\"]+)\"",
-        "(?:\\n\\s*image: |<code>|\"RELATED_IMAGE_[A-Z_]+\": \")(?<depName>mariadb|mariadb/maxscale|prom/mysqld-exporter|mariadb/maxscale-prometheus-exporter-ubi):(?<currentValue>[^\\s\"<]+)"
+        "(?:\\n\\s*image: |<code>|\"RELATED_IMAGE_[A-Z_]+\": \")(?<depName>mariadb|mariadb/maxscale|prom/mysqld-exporter|mariadb/maxscale-prometheus-exporter-ubi):(?<currentValue>[^\\s\"<]+)",
+        "- name: (?:RELATED_IMAGE_MARIADB|RELATED_IMAGE_MAXSCALE|RELATED_IMAGE_EXPORTER|RELATED_IMAGE_EXPORTER_MAXSCALE)\\n\\s+value: (?<depName>mariadb|mariadb/maxscale|prom/mysqld-exporter|mariadb/maxscale-prometheus-exporter-ubi):(?<currentValue>[^\\s]+)"
       ],
       "datasourceTemplate": "docker"
     },
@@ -107,10 +109,12 @@
         "/^Makefile$/",
         "/^deploy/charts/mariadb-operator/values\\.yaml$/",
         "/^deploy/charts/mariadb-operator/README\\.md$/",
-        "/^\\.vscode/launch\\.json$/"
+        "/^\\.vscode/launch\\.json$/",
+        "/^config/manager/manager\\.yaml$/"
       ],
       "matchStrings": [
-        "(?:MARIADB_DEFAULT_VERSION \\?= |mariadbDefaultVersion: \"|\"mariadbDefaultVersion\":\"|config\\.mariadbDefaultVersion \\| string \\| `\"|\"MARIADB_DEFAULT_VERSION\": \")(?<currentValue>\\d+\\.\\d+)"
+        "(?:MARIADB_DEFAULT_VERSION \\?= |mariadbDefaultVersion: \"|\"mariadbDefaultVersion\":\"|config\\.mariadbDefaultVersion \\| string \\| `\"|\"MARIADB_DEFAULT_VERSION\": \")(?<currentValue>\\d+\\.\\d+)",
+        "MARIADB_DEFAULT_VERSION\\s*\\n\\s*value: \"(?<currentValue>\\d+\\.\\d+)\""
       ],
       "depNameTemplate": "mariadb",
       "datasourceTemplate": "docker"

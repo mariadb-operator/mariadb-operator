@@ -373,7 +373,7 @@ Dependencies are updated by Renovate (Mend app) with `.github/renovate.json`; De
 | `go` | `go` directive in `go.mod`, `golang` images in the Dockerfiles, devcontainer Go image |
 | `ginkgo` | `github.com/onsi/ginkgo/v2` module and CLI (`GINKGO_VERSION`), `github.com/onsi/gomega` |
 | `azure-sdk-for-go` | `github.com/Azure/azure-sdk-for-go/*` modules |
-| `operands` | `RELATED_IMAGE_*` and `MARIADB_DEFAULT_VERSION` in the `Makefile`, together with their copies in the Helm chart `values.yaml`/`README.md`, `examples/manifests`, `config/samples`, `docs/*.md` and `.vscode/launch.json`. Major updates go to a separate `major-operands` PR |
+| `operands` | `RELATED_IMAGE_*` and `MARIADB_DEFAULT_VERSION` in the `Makefile`, together with their copies in the Helm chart `values.yaml`/`README.md`, `examples/manifests`, `config/samples`, `config/manager/manager.yaml`, `docs/*.md` and `.vscode/launch.json`. Major updates go to a separate `major-operands` PR |
 
 The same dependency in several files (e.g. `golangci-lint` in `make/deps.mk` and `ci.yml`) is always updated in a single PR.
 
