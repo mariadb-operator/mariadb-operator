@@ -6,7 +6,7 @@ spec:
   # Additional init containers to be added to the MariaDB Pod.
   initContainers:
     - name: init
-      image: busybox:1.36
+      image: busybox:1.38
       command:
         - /bin/sh
         - -c
@@ -19,7 +19,7 @@ spec:
   # Additional sidecar containers to be added to the MariaDB Pod.
   sidecarContainers:
     - name: sidecar
-      image: busybox:1.36
+      image: busybox:1.38
       args:
         - sleep
         - infinity

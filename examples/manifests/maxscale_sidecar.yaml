@@ -32,7 +32,7 @@ spec:
       mountPath: /var/log/maxscale/qla
   sidecarContainers:
     - name: query-logs
-      image: busybox:1.37
+      image: busybox:1.38
       command: [sh, -c]
       args:
         - until [ -f /logs/queries.unified ]; do sleep 1; done; exec tail -f /logs/queries.unified
