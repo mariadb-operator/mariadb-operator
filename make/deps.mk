@@ -42,7 +42,7 @@ GOLANGCI_LINT_VERSION ?= v2.16.0
 # renovate: datasource=github-releases depName=goreleaser/goreleaser
 GORELEASER_VERSION ?= v2.20.7
 # renovate: datasource=go depName=github.com/google/go-licenses
-GO_LICENSES_VERSION ?= v1.6.0
+GO_LICENSES_VERSION ?= v2.0.1
 # renovate: datasource=go depName=github.com/elastic/crd-ref-docs
 CRD_REF_DOCS_VERSION ?= v0.3.0
 # renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.+)$
