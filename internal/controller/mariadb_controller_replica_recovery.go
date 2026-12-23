@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -12,6 +14,7 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/command"
 	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
 	podobj "github.com/mariadb-operator/mariadb-operator/v26/pkg/pod"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
 	stsobj "github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
@@ -65,7 +68,10 @@ func (r *MariaDBReconciler) reconcileReplicaRecovery(ctx context.Context, mariad
 			return result, err
 		}
 	}
-	replicasToRecover := getReplicasToRecover(mariadb, logger)
+	replicasToRecover, err := r.addRecoveringReplicas(ctx, mariadb, getReplicasToRecover(mariadb, logger))
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("error getting recovering replicas: %v", err)
+	}
 	logger = logger.
 		WithValues("replicas", replicasToRecover)
 
@@ -76,6 +82,9 @@ func (r *MariaDBReconciler) reconcileReplicaRecovery(ctx context.Context, mariad
 		return ctrl.Result{}, nil
 	}
 
+	if err := r.patchRecoveringReplicas(ctx, mariadb, replicasToRecover); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error patching recovering replicas: %v", err)
+	}
 	if err := r.patchStatus(ctx, mariadb, func(status *mariadbv1alpha1.MariaDBStatus) error {
 		condition.SetReplicaRecovering(status)
 		return nil
@@ -158,6 +167,12 @@ func (r *MariaDBReconciler) reconcileReplicasToRecover(ctx context.Context, repl
 
 		if err := r.ensureReplicationConfiguredInPod(ctx, replica, mariadb, snapshotKey, replicaLogger); err != nil {
 			return ctrl.Result{}, fmt.Errorf("error ensuring replica %s configured: %v", replica, err)
+		}
+		pending := slices.DeleteFunc(getRecoveringReplicas(mariadb), func(r string) bool {
+			return r == replica
+		})
+		if err := r.patchRecoveringReplicas(ctx, mariadb, pending); err != nil {
+			return ctrl.Result{}, fmt.Errorf("error patching recovering replicas: %v", err)
 		}
 		if err := r.ensureReplicaRecovered(ctx, replica, mariadb, replicaLogger); err != nil {
 			return ctrl.Result{}, fmt.Errorf("error ensuring replica %s recovered: %v", replica, err)
@@ -407,6 +422,9 @@ func (r *MariaDBReconciler) setReplicaRecoveredAndCleanup(ctx context.Context, m
 	if !mariadb.IsRecoveringReplicas() {
 		return nil
 	}
+	if err := r.patchRecoveringReplicas(ctx, mariadb, nil); err != nil {
+		return fmt.Errorf("error patching recovering replicas: %v", err)
+	}
 	if err := r.patchStatus(ctx, mariadb, func(status *mariadbv1alpha1.MariaDBStatus) error {
 		condition.SetReplicaRecovered(status)
 		mariadb.SetReplicaToRecover(nil)
@@ -432,6 +450,9 @@ func (r *MariaDBReconciler) resetReplicaRecovery(ctx context.Context, mariadb *m
 	}); err != nil {
 		return fmt.Errorf("error patching MariaDB status: %v", err)
 	}
+	if err := r.patchRecoveringReplicas(ctx, mariadb, nil); err != nil {
+		return fmt.Errorf("error patching recovering replicas: %v", err)
+	}
 	return nil
 }
 
@@ -448,10 +469,82 @@ func getReplicasToRecover(mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) []st
 			replicas = append(replicas, replica)
 		}
 	}
+	if replica := replication.ReplicaToRecover; mdb.IsRecoveringReplicas() && replica != nil &&
+		!slices.Contains(replicas, *replica) && isExistingReplica(mdb, *replica) {
+		replicas = append(replicas, *replica)
+	}
 	sort.Slice(replicas, func(i, j int) bool {
 		return replicas[i] < replicas[j]
 	})
 	return replicas
+}
+
+func (r *MariaDBReconciler) addRecoveringReplicas(ctx context.Context, mdb *mariadbv1alpha1.MariaDB,
+	replicas []string) ([]string, error) {
+	if !mdb.IsRecoveringReplicas() {
+		return replicas, nil
+	}
+	for _, replica := range getRecoveringReplicas(mdb) {
+		if slices.Contains(replicas, replica) || !isExistingReplica(mdb, replica) {
+			continue
+		}
+		healthy, err := r.isReplicaHealthy(ctx, mdb, replica)
+		if err != nil {
+			return nil, err
+		}
+		if !healthy {
+			replicas = append(replicas, replica)
+		}
+	}
+	slices.Sort(replicas)
+	return replicas, nil
+}
+
+func (r *MariaDBReconciler) isReplicaHealthy(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, replica string) (bool, error) {
+	var pod corev1.Pod
+	if err := r.Get(ctx, types.NamespacedName{Name: replica, Namespace: mdb.Namespace}, &pod); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("error getting Pod %s: %v", replica, err)
+	}
+	status := ptr.Deref(mdb.Status.Replication, mariadbv1alpha1.ReplicationStatus{}).Replicas[replica]
+
+	return podobj.PodReady(&pod) &&
+		ptr.Equal(status.LastIOErrno, ptr.To(0)) && ptr.Equal(status.LastSQLErrno, ptr.To(0)) &&
+		ptr.Deref(status.SlaveIORunning, false) && ptr.Deref(status.SlaveSQLRunning, false), nil
+}
+
+func getRecoveringReplicas(mdb *mariadbv1alpha1.MariaDB) []string {
+	return strings.FieldsFunc(mdb.Annotations[metadata.RecoveringReplicasAnnotation], func(c rune) bool {
+		return c == ','
+	})
+}
+
+func (r *MariaDBReconciler) patchRecoveringReplicas(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB, replicas []string) error {
+	value := strings.Join(replicas, ",")
+	if mariadb.Annotations[metadata.RecoveringReplicasAnnotation] == value {
+		return nil
+	}
+	return r.patch(ctx, mariadb, func(mdb *mariadbv1alpha1.MariaDB) error {
+		if value == "" {
+			delete(mdb.Annotations, metadata.RecoveringReplicasAnnotation)
+			return nil
+		}
+		if mdb.Annotations == nil {
+			mdb.Annotations = make(map[string]string)
+		}
+		mdb.Annotations[metadata.RecoveringReplicasAnnotation] = value
+		return nil
+	})
+}
+
+func isExistingReplica(mdb *mariadbv1alpha1.MariaDB, replica string) bool {
+	podIndex, err := stsobj.PodIndex(replica)
+	if err != nil || *podIndex >= int(mdb.Spec.Replicas) {
+		return false
+	}
+	return mdb.Status.CurrentPrimaryPodIndex == nil || shouldReconcileReplicaStatusForPod(mdb, *podIndex)
 }
 
 func isRecoverableError(mdb *mariadbv1alpha1.MariaDB, status mariadbv1alpha1.ReplicaStatus,
