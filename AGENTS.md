@@ -363,13 +363,14 @@ Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working 
 
 Dependencies are updated by Renovate (Mend app) with `.github/renovate.json`; Dependabot is not used. **This section is the source of truth for the grouping and automerge policy**: change it together with `.github/renovate.json`.
 
-- **Schedule**: weekdays 00:00–08:00 `Europe/Madrid`, with no hourly PR limit and up to 20 open PRs. Vulnerability fixes ignore the schedule.
-- **Automerge**: every update is merged by Renovate once all PR checks are green, except **major operand updates**, which need a human. `platformAutomerge` is `false` because `main` has no required status checks, so Renovate checks CI itself before merging. The Renovate app must be allowed to bypass the `main` review requirement.
+- **Schedule**: weekdays 00:00–08:00 `Europe/Madrid`, with no hourly PR limit and up to 20 open PRs. Vulnerability fixes ignore the schedule and wait at least 1 day after release (`vulnerabilityAlerts.minimumReleaseAge`).
+- **Automerge**: every update is merged by Renovate once all PR checks are green, except **major operand updates** and the **`docs` group**, which need a human. `platformAutomerge` is `false` because `main` has no required status checks, so Renovate checks CI itself before merging. The Renovate app must be allowed to bypass the `main` review requirement. Renovate commits are not semantic (`semanticCommits: disabled`).
 - **Groups** (one PR each):
 
 | Group | Members |
 |-------|---------|
 | `kubernetes` | `k8s.io/*` modules (except `utils`, `klog`, `kube-openapi`), controller-runtime, controller-tools (`CONTROLLER_GEN_VERSION`), kind, `kindest/node`, kubectl, envtest (`KUBERNETES_VERSION`) |
+| `docs` | `KUBE_API_VERSION` in `make/gen.mk` only (major.minor of `kubernetes/kubernetes`). Never automerged: the bump only rewrites doc links, so Artifacts fails until a human runs `make gen` on the Renovate branch and pushes |
 | `go` | `go` directive in `go.mod`, `golang` images in the Dockerfiles, devcontainer Go image |
 | `ginkgo` | `github.com/onsi/ginkgo/v2` module and CLI (`GINKGO_VERSION`), `github.com/onsi/gomega` |
 | `azure-sdk-for-go` | `github.com/Azure/azure-sdk-for-go/*` modules |
@@ -388,7 +389,7 @@ FOO_VERSION ?= v1.2.3
 
 **Adding an operand image**: keep its `RELATED_IMAGE_<X>_NAME` line right above `RELATED_IMAGE_<X>_VERSION` in the `Makefile`, and add the image name to the `operands` package rules and to the docs regex in `.github/renovate.json`.
 
-**Not managed by Renovate** (update by hand): `KUBE_API_VERSION` (needs `make gen`), `MARIADB_DOCKER_COMMIT_HASH` (needs `make embed-entrypoint`), the operator's own images, `examples/flux`, `docs/releases` and the `hack/migrate_*.sh` scripts.
+**Not managed by Renovate** (update by hand): `MARIADB_DOCKER_COMMIT_HASH` (needs `make embed-entrypoint`), the operator's own images, `examples/flux`, `hack/manifests/catalog` (local OLM catalog dev fixture with unpublished images) and `docs/releases` and the `hack/migrate_*.sh` scripts.
 
 **Codegen**: updates to codegen tools (controller-gen, crd-ref-docs, helm-docs, kustomize) can change generated files. The Artifacts job then fails and the PR is not merged: check out the Renovate branch, run `make gen` and push.
 
