@@ -91,7 +91,7 @@ delete-pod: ## Continiously delete a Pod.
 ##@ Install
 
 # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
-PROMETHEUS_VERSION ?= "70.0.2"
+PROMETHEUS_VERSION ?= "70.10.0"
 
 .PHONY: install-prometheus-crds
 install-prometheus-crds: cluster-ctx  ## Install Prometheus CRDs.
