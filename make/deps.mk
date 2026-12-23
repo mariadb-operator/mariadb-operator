@@ -44,7 +44,7 @@ GORELEASER_VERSION ?= v2.12.1
 # renovate: datasource=go depName=github.com/google/go-licenses
 GO_LICENSES_VERSION ?= v1.0.0
 # renovate: datasource=go depName=github.com/elastic/crd-ref-docs
-CRD_REF_DOCS_VERSION ?= v0.2.0
+CRD_REF_DOCS_VERSION ?= v0.3.0
 # renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.+)$
 FLUX_VERSION ?= 0.40.1
 # renovate: datasource=github-releases depName=jqlang/jq versioning=regex:^jq-(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?$
