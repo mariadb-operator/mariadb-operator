@@ -42,7 +42,7 @@ jobs:
           cache: true
 
       - name: GolangCI Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ env.GOLANGCI_VERSION }}
 
