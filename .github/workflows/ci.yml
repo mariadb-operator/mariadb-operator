@@ -8,7 +8,7 @@ on:
 
 env:
   # renovate: datasource=github-releases depName=golangci/golangci-lint
-  GOLANGCI_VERSION: "v2.13.2"
+  GOLANGCI_VERSION: "v2.16.0"
 
 jobs:
   detect-noop:
