@@ -26,8 +26,19 @@ import (
 // reconcileRootPassword will ensure the root password in the mariadb CR is up to date
 // @NOTE: `root@localhost` and `root@%` are modified as both are created when MariaDB is first configured
 func (r *MariaDBReconciler) reconcileRootPassword(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) (ctrl.Result, error) {
+	if !mariadb.IsReady() {
+		// We shouldn't be requeuing here, as it would hang the reconciliation i.e. next phases won't be executed.
+		// If root password Secret was changed, root Password will be reconciled once the Pods become ready, and so the MariaDB resource will.
+		log.FromContext(ctx).V(1).Info("MariaDB not ready. Skipping root password reconciliation...")
+		return ctrl.Result{}, nil
+	}
+
 	if mariadb.IsRootPasswordEmpty() {
 		return ctrl.Result{}, nil
+	}
+
+	if result, err := r.shouldReconcileRootPassword(ctx, mariadb); !result.IsZero() || err != nil {
+		return result, err
 	}
 
 	changePasswordCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -66,27 +77,11 @@ func (r *MariaDBReconciler) reconcileRootPasswordInMariaDB(ctx context.Context, 
 		if *mariadb.Status.RootPasswordHash == newRootPasswordHash {
 			return ctrl.Result{}, nil
 		}
-		// The data-plane push must not be gated on readiness or StatefulSet health: after the
-		// server password is changed, the agents still hold the old password, so their probes
-		// fail and the Pod becomes unhealthy. Gating on health would deadlock the push that
-		// restores the probes. Pushing the env value is idempotent and non-destructive.
 		if result, err := r.reconcileRootPasswordInDataPlane(ctx, mariadb); !result.IsZero() || err != nil {
 			return result, err
 		}
 
 		return ctrl.Result{}, r.patchRootPasswordHash(ctx, mariadb, newRootPasswordHash)
-	}
-
-	// Changing the password on the server is destructive, so it stays gated on readiness
-	// and health. We shouldn't be requeuing here, as it would hang the reconciliation i.e.
-	// next phases won't be executed. If the root password Secret was changed, it will be
-	// reconciled once the Pods become ready, and so the MariaDB resource will.
-	if !mariadb.IsReady() {
-		log.FromContext(ctx).V(1).Info("MariaDB not ready. Skipping root password reconciliation...")
-		return ctrl.Result{}, nil
-	}
-	if result, err := r.shouldReconcileRootPassword(ctx, mariadb); !result.IsZero() || err != nil {
-		return result, err
 	}
 
 	rootPassLogger.Info("Root password changed. Updating.")
@@ -180,10 +175,6 @@ func (r *MariaDBReconciler) reconcileRootPasswordInDataPlane(ctx context.Context
 	pods, err := mdbpod.ListMariaDBPods(ctx, r.Client, mariadb)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error listing MariaDB pods: %v", err)
-	}
-	if len(pods) == 0 {
-		// Nothing to push to yet; requeue instead of recording the hash as done.
-		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 
 	g := new(errgroup.Group)
