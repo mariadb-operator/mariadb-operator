@@ -326,7 +326,7 @@ config:
   # -- Default MariaDB image
   mariadbImage:
     repository: mariadb
-    tag: 12.3.3
+    tag: 12.3.4
   # -- Default MariaDB image name
   mariadbImageName: mariadb
   # -- Default MaxScale image
@@ -336,8 +336,8 @@ config:
   # -- Default MariaDB exporter image
   exporterImage:
     repository: prom/mysqld-exporter
-    tag: v0.15.1
+    tag: v0.21.0
   # -- Default MaxScale exporter image
   exporterMaxscaleImage:
     repository: mariadb/maxscale-prometheus-exporter-ubi
-    tag: v0.0.1
+    tag: 0.0.5

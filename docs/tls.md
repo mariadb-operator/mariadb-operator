@@ -691,7 +691,7 @@ spec:
         spec:
           containers:
           - name: mariadb-client
-            image: mariadb:12.3.3
+            image: mariadb:12.3.4
             command:
               - bash
             args:
@@ -751,7 +751,7 @@ spec:
         spec:
           containers:
           - name: maxscale-client
-            image: mariadb:12.3.3
+            image: mariadb:12.3.4
             command:
               - bash
             args:
