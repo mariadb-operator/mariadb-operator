@@ -29,9 +29,10 @@ func (r *ReplicationReconciler) reconcileSemiSyncWhenReplicasAvailable(ctx conte
 	if !req.mariadb.IsSemiSyncEnabled() {
 		return nil
 	}
-	podLogger := logger.WithValues("pod", statefulset.PodName(req.mariadb.ObjectMeta, *req.currentPrimaryPodIndex))
+	primaryPodIndex := *req.CurrentPrimaryPodIndex()
+	podLogger := logger.WithValues("pod", statefulset.PodName(req.mariadb.ObjectMeta, primaryPodIndex))
 
-	client, err := req.replClientSet.clientForIndex(ctx, *req.currentPrimaryPodIndex)
+	client, err := req.replClientSet.clientForIndex(ctx, primaryPodIndex)
 	if err != nil {
 		podLogger.V(1).Info("Unable to get primary client to get semi-sync clients", "err", err)
 		return nil
@@ -46,7 +47,7 @@ func (r *ReplicationReconciler) reconcileSemiSyncWhenReplicasAvailable(ctx conte
 		return nil
 	}
 
-	if err := r.reconcileSemiSync(ctx, req, *req.currentPrimaryPodIndex, logger); err != nil {
+	if err := r.reconcileSemiSync(ctx, req, primaryPodIndex, logger); err != nil {
 		return fmt.Errorf("error reconciling semi-sync: %w", err)
 	}
 	return nil
@@ -60,16 +61,16 @@ func (r *ReplicationReconciler) ReconcileSemiSyncWhenReplicasAvailable(ctx conte
 	}
 	logger := log.FromContext(ctx).WithName("replication")
 
-	primaryPodIndex, err := r.currentPrimaryPodIndex(ctx, mdb, logger)
+	primary, err := r.resolveCurrentPrimary(ctx, mdb, logger)
 	if err != nil {
-		return fmt.Errorf("error getting current primary Pod index: %w", err)
+		return fmt.Errorf("error resolving current primary: %w", err)
 	}
-	if primaryPodIndex == nil {
+	if primary.podIndex == nil {
 		logger.V(1).Info("Primary Pod index not found. Skipping semi-sync reconciliation...")
 		return nil
 	}
 
-	req, err := r.NewReconcileRequest(ctx, mdb, primaryPodIndex)
+	req, err := r.NewReconcileRequest(ctx, mdb, primary)
 	if err != nil {
 		return fmt.Errorf("error creating reconcile request: %v", err)
 	}

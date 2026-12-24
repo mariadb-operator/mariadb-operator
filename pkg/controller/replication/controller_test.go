@@ -100,3 +100,75 @@ func TestShouldWaitForPrimaryRole(t *testing.T) {
 		})
 	}
 }
+
+func TestIsMaxScaleInTransientState(t *testing.T) {
+	tests := []struct {
+		name                  string
+		maxScaleEnabled       bool
+		replicationConfigured bool
+		source                primarySource
+		want                  bool
+	}{
+		{
+			name:                  "MaxScale reports the primary",
+			maxScaleEnabled:       true,
+			replicationConfigured: true,
+			source:                primarySourceMaxScale,
+			want:                  false,
+		},
+		{
+			name:                  "MaxScale does not report the primary",
+			maxScaleEnabled:       true,
+			replicationConfigured: true,
+			source:                primarySourceMariaDB,
+			want:                  true,
+		},
+		{
+			name:                  "MaxScale does not report the primary before replication is configured",
+			maxScaleEnabled:       true,
+			replicationConfigured: false,
+			source:                primarySourceMariaDB,
+			want:                  false,
+		},
+		{
+			name:                  "MaxScale disabled",
+			maxScaleEnabled:       false,
+			replicationConfigured: true,
+			source:                primarySourceMariaDB,
+			want:                  false,
+		},
+		{
+			name:                  "empty current primary",
+			maxScaleEnabled:       true,
+			replicationConfigured: true,
+			want:                  false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mdb := &mariadbv1alpha1.MariaDB{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "mariadb-repl",
+					Namespace: "default",
+				},
+			}
+			if tt.maxScaleEnabled {
+				mdb.Spec.MaxScaleRef = &mariadbv1alpha1.ObjectReference{
+					Name: "maxscale-repl",
+				}
+			}
+			if tt.replicationConfigured {
+				meta.SetStatusCondition(&mdb.Status.Conditions, metav1.Condition{
+					Type:   mariadbv1alpha1.ConditionTypeReplicationConfigured,
+					Status: metav1.ConditionTrue,
+					Reason: mariadbv1alpha1.ConditionReasonReplicationConfigured,
+				})
+			}
+			req := &ReconcileRequest{
+				mariadb:        mdb,
+				currentPrimary: CurrentPrimary{source: tt.source},
+			}
+			assert.Equal(t, tt.want, req.IsMaxScaleInTransientState())
+		})
+	}
+}
