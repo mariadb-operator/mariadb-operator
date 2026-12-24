@@ -78,6 +78,8 @@ extraVolumes: []
 extraVolumeMounts: []
 # -- Annotations to add to controller Pod
 podAnnotations: {}
+# -- Labels to add to controller Pod
+podLabels: {}
 # -- Security context to add to controller Pod
 podSecurityContext: {}
 # -- Security context to add to controller container
