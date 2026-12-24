@@ -111,7 +111,7 @@ func NewProbeRouter(handler ProbeHandler, logger logr.Logger, opts ...Option) ht
 func apiRouter(handlers []RouteHandler, k8sClient ctrlclient.Client, logger logr.Logger, opts *Options) http.Handler {
 	r := chi.NewRouter()
 	if opts.RateLimitRequests != nil && opts.RateLimitDuration != nil {
-		r.Use(httprate.LimitAll(*opts.RateLimitRequests, *opts.RateLimitDuration))
+		r.Use(httprate.LimitBy(*opts.RateLimitRequests, *opts.RateLimitDuration, httprate.Key("*")))
 	}
 	r.Use(middleware.Logger)
 	if opts.KubernetesAuth && opts.KubernetesTrusted != nil {

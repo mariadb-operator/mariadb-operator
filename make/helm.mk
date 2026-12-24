@@ -11,7 +11,7 @@ HELM_CLUSTER_DIR ?= deploy/charts/mariadb-cluster
 HELM_CLUSTER_CHART_FILE ?= $(HELM_CLUSTER_DIR)/Chart.yaml
 
 # renovate: datasource=docker depName=quay.io/helmpack/chart-testing
-HELM_CT_IMG ?= quay.io/helmpack/chart-testing:v3.5.0
+HELM_CT_IMG ?= quay.io/helmpack/chart-testing:v3.15.0
 HELM_CT_CONFIG ?= hack/config/chart-testing/mariadb-operator.yaml
 HELM_CRDS_CT_CONFIG ?= hack/config/chart-testing/mariadb-operator-crds.yaml
 HELM_CLUSTER_CT_CONFIG ?= hack/config/chart-testing/mariadb-cluster.yaml

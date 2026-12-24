@@ -7,7 +7,7 @@ on:
 
 env:
   # renovate: datasource=github-releases depName=goreleaser/goreleaser
-  GORELEASER_VERSION: "v2.2.0"
+  GORELEASER_VERSION: "v2.20.7"
 
 jobs:
   args:
