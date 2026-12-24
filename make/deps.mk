@@ -108,7 +108,7 @@ $(GORELEASER): $(LOCALBIN)
 .PHONY: go-licenses
 go-licenses: $(GO_LICENSES) ## Download go-licenses locally if necessary.
 $(GO_LICENSES): $(LOCALBIN)
-	GOBIN=$(LOCALBIN) $(GO) install github.com/google/go-licenses@$(GO_LICENSES_VERSION)
+	GOBIN=$(LOCALBIN) $(GO) install github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION)
 
 .PHONY: crd-ref-docs
 crd-ref-docs: $(CRD_REF_DOCS) ## Download crd-ref-docs locally if necessary.
