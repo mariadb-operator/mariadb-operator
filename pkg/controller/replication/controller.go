@@ -93,13 +93,13 @@ func NewReplicationReconciler(client client.Client, recorder events.EventRecorde
 }
 
 type ReconcileRequest struct {
-	mariadb                *mariadbv1alpha1.MariaDB
-	key                    types.NamespacedName
-	replClientSet          *ReplicationClientSet
-	agentClientSet         *agentclient.ClientSet
-	currentPrimaryReady    bool
-	replicasSynced         bool
-	currentPrimaryPodIndex *int // Inferred using MaxScale API, and fallback to MariaDB's status.currentPrimaryPodIndex
+	mariadb             *mariadbv1alpha1.MariaDB
+	key                 types.NamespacedName
+	replClientSet       *ReplicationClientSet
+	agentClientSet      *agentclient.ClientSet
+	currentPrimaryReady bool
+	replicasSynced      bool
+	currentPrimary      CurrentPrimary
 }
 
 func (r *ReconcileRequest) Close() error {
@@ -109,8 +109,21 @@ func (r *ReconcileRequest) Close() error {
 	return nil
 }
 
+// CurrentPrimaryPodIndex returns the current primary Pod index, inferred using the MaxScale API, with fallback to
+// MariaDB's 'status.currentPrimaryPodIndex'.
+func (r *ReconcileRequest) CurrentPrimaryPodIndex() *int {
+	return r.currentPrimary.podIndex
+}
+
+// IsMaxScaleInTransientState reports whether MaxScale could not tell the primary of an already configured replication, e.g. while
+// failing over, so the current primary fell back to MariaDB's 'status.currentPrimaryPodIndex'. Before replication is configured,
+// MaxScale cannot report a primary yet, and waiting for it would block the bootstrap.
+func (r *ReconcileRequest) IsMaxScaleInTransientState() bool {
+	return r.mariadb.IsMaxScaleEnabled() && r.mariadb.HasConfiguredReplication() && r.currentPrimary.source == primarySourceMariaDB
+}
+
 func (r *ReplicationReconciler) NewReconcileRequest(ctx context.Context, mdb *mariadbv1alpha1.MariaDB,
-	currentPrimaryPodIndex *int) (*ReconcileRequest, error) {
+	primary CurrentPrimary) (*ReconcileRequest, error) {
 	replClientSet, err := NewReplicationClientSet(mdb, r.refResolver)
 	if err != nil {
 		return nil, fmt.Errorf("error creating mariadb clientset: %v", err)
@@ -120,13 +133,13 @@ func (r *ReplicationReconciler) NewReconcileRequest(ctx context.Context, mdb *ma
 		return nil, fmt.Errorf("error getting agent clientset: %v", err)
 	}
 	return &ReconcileRequest{
-		mariadb:                mdb,
-		key:                    client.ObjectKeyFromObject(mdb),
-		replClientSet:          replClientSet,
-		agentClientSet:         agentClientSet,
-		currentPrimaryReady:    false,
-		replicasSynced:         false,
-		currentPrimaryPodIndex: currentPrimaryPodIndex,
+		mariadb:             mdb,
+		key:                 client.ObjectKeyFromObject(mdb),
+		replClientSet:       replClientSet,
+		agentClientSet:      agentClientSet,
+		currentPrimaryReady: false,
+		replicasSynced:      false,
+		currentPrimary:      primary,
 	}, nil
 }
 
@@ -137,18 +150,18 @@ func (r *ReplicationReconciler) Reconcile(ctx context.Context, mdb *mariadbv1alp
 	logger := log.FromContext(ctx).WithName("replication")
 	switchoverLogger := log.FromContext(ctx).WithName("switchover")
 
-	primaryPodIndex, err := r.currentPrimaryPodIndex(ctx, mdb, logger)
+	primary, err := r.resolveCurrentPrimary(ctx, mdb, logger)
 	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("error getting current primary Pod index: %w", err)
+		return ctrl.Result{}, fmt.Errorf("error resolving current primary: %w", err)
 	}
-	if primaryPodIndex == nil {
-		// r.currentPrimaryPodIndex(...) falls back to MariaDB's status.currentPrimaryPodIndex.
+	if primary.podIndex == nil {
+		// r.resolveCurrentPrimary(...) falls back to MariaDB's status.currentPrimaryPodIndex.
 		// If not set, it means that we are in early reconciliation stages, Pods still coming up.
 		logger.V(1).Info("Primary Pod index not found. Requeuing...")
 		return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
 	}
 
-	req, err := r.NewReconcileRequest(ctx, mdb, primaryPodIndex)
+	req, err := r.NewReconcileRequest(ctx, mdb, primary)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error creating reconcile request: %v", err)
 	}
@@ -164,8 +177,9 @@ func (r *ReplicationReconciler) Reconcile(ctx context.Context, mdb *mariadbv1alp
 }
 
 func (r *ReplicationReconciler) reconcileReplication(ctx context.Context, req *ReconcileRequest, logger logr.Logger) (ctrl.Result, error) {
-	if req.currentPrimaryPodIndex == nil {
-		return ctrl.Result{}, errors.New("req.currentPrimaryPodIndex must be set")
+	primaryPodIndex := req.CurrentPrimaryPodIndex()
+	if primaryPodIndex == nil {
+		return ctrl.Result{}, errors.New("current primary Pod index must be set")
 	}
 	semiSyncLogger := logger.WithName("semi-sync")
 
@@ -180,17 +194,17 @@ func (r *ReplicationReconciler) reconcileReplication(ctx context.Context, req *R
 	// the replication user, and before it is armed in 'reconcileSemiSync'. A primary without role is skipped by
 	// 'ReconcileReplicationInPod', and carrying on would leave the replicas unable to authenticate and the armed primary waiting
 	// for an ACK that can not come, which is forever with a high semiSyncAckTimeout. Wait for the Status phase to assign its role.
-	if shouldWaitForPrimaryRole(req.mariadb, *req.currentPrimaryPodIndex) {
+	if shouldWaitForPrimaryRole(req.mariadb, *primaryPodIndex) {
 		logger.V(1).Info("Primary Pod role not yet assigned and replication not configured yet. Requeuing...")
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
-	for _, i := range r.replicationPodIndexes(req, *req.currentPrimaryPodIndex) {
+	for _, i := range r.replicationPodIndexes(req, *primaryPodIndex) {
 		if result, err := r.ReconcileReplicationInPod(
 			ctx,
 			req,
 			i,
 			logger,
-			WithPrimaryPodIndex(*req.currentPrimaryPodIndex),
+			WithPrimaryPodIndex(*primaryPodIndex),
 		); !result.IsZero() || err != nil {
 			return result, err
 		}
@@ -198,7 +212,7 @@ func (r *ReplicationReconciler) reconcileReplication(ctx context.Context, req *R
 	// After the Pods have been configured, so the primary is only armed once the replicas are able to acknowledge it. Exiting the
 	// loop above early skips this, which is safe by construction: the same non-zero result short-circuits the MariaDB phase loop,
 	// so the Maintenance phase does not hand write traffic back either. The node stays unarmed and read_only together.
-	if err := r.reconcileSemiSync(ctx, req, *req.currentPrimaryPodIndex, semiSyncLogger); err != nil {
+	if err := r.reconcileSemiSync(ctx, req, *primaryPodIndex, semiSyncLogger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error reconciling semi-sync: %w", err)
 	}
 	if !req.mariadb.HasConfiguredReplication() {
@@ -302,28 +316,7 @@ func (r *ReplicationReconciler) ReconcileReplicationInPod(ctx context.Context, r
 	if primaryPodIndex == podIndex {
 		return r.reconcilePrimaryPod(ctx, req, primaryPodIndex, replRoles, topology, logger)
 	}
-
-	if !opts.forceReplicaConfiguration {
-		role, ok := replRoles[pod]
-		if ok && role == mariadbv1alpha1.ReplicationRoleReplica {
-			return ctrl.Result{}, nil
-		}
-	}
-
-	client, err := req.replClientSet.clientForIndex(ctx, podIndex)
-	if err != nil {
-		logger.V(1).Info("error getting replica client", "err", err, "pod", pod)
-		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
-	}
-
-	replicaOpts, err := r.getReplicaOpts(ctx, req, pod, podIndex, logger, reconcilePodOpts...)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("error getting replica opts: %v", err)
-	}
-	if err := topology.ConfigureReplica(ctx, client, primaryPodIndex, replicaOpts...); err != nil {
-		return ctrl.Result{}, fmt.Errorf("error configuring replica: %v", err)
-	}
-	return ctrl.Result{}, nil
+	return r.reconcileReplicaPod(ctx, req, podIndex, primaryPodIndex, replRoles, topology, logger, reconcilePodOpts...)
 }
 
 // reconcilePrimaryPod configures the primary Pod when it is not acting as primary yet, e.g. after being promoted.
@@ -378,6 +371,48 @@ func (r *ReplicationReconciler) reconcilePrimaryPod(ctx context.Context, req *Re
 
 	if err := topology.ConfigurePrimary(ctx, client); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error configuring primary: %v", err)
+	}
+	return ctrl.Result{}, nil
+}
+
+// reconcileReplicaPod configures a replica Pod when it is not acting as replica yet, or when forced.
+func (r *ReplicationReconciler) reconcileReplicaPod(ctx context.Context, req *ReconcileRequest, podIndex, primaryPodIndex int,
+	replRoles map[string]mariadbv1alpha1.ReplicationRole, topology Topology, logger logr.Logger,
+	reconcilePodOpts ...ReconcilePodOpt) (ctrl.Result, error) {
+	opts := ReconcilePodOpts{}
+	for _, setOpt := range reconcilePodOpts {
+		setOpt(&opts)
+	}
+	pod := statefulset.PodName(req.mariadb.ObjectMeta, podIndex)
+
+	if !opts.forceReplicaConfiguration {
+		role, ok := replRoles[pod]
+		if ok && role == mariadbv1alpha1.ReplicationRoleReplica {
+			return ctrl.Result{}, nil
+		}
+	}
+
+	// MaxScale may have just promoted a new primary that the MaxScale API does not report yet.
+	// Configuring replicas (CHANGE MASTER) at this point could potentially cause a conflict,
+	// as the operator might be configuring as replica the primary that MaxScale just promoted,
+	// but have not reported via its API yet.
+	if !opts.forceReplicaConfiguration && req.IsMaxScaleInTransientState() {
+		logger.Info("MaxScale is in transient state, holding replica reconciliation. Waiting for MaxScale to converge...", "pod", pod)
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+
+	client, err := req.replClientSet.clientForIndex(ctx, podIndex)
+	if err != nil {
+		logger.V(1).Info("error getting replica client", "err", err, "pod", pod)
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+
+	replicaOpts, err := r.getReplicaOpts(ctx, req, pod, podIndex, logger, reconcilePodOpts...)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("error getting replica opts: %v", err)
+	}
+	if err := topology.ConfigureReplica(ctx, client, primaryPodIndex, replicaOpts...); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error configuring replica: %v", err)
 	}
 	return ctrl.Result{}, nil
 }
