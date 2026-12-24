@@ -82,10 +82,10 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 	mxs := testPrimaryMaxScaleWithServers()
 
 	tests := []struct {
-		name      string
-		mariadb   *mariadbv1alpha1.MariaDB
-		servers   []mxsclient.Data[*mxsclient.ServerAttributes]
-		wantIndex *int
+		name    string
+		mariadb *mariadbv1alpha1.MariaDB
+		servers []mxsclient.Data[*mxsclient.ServerAttributes]
+		want    CurrentPrimary
 	}{
 		{
 			name:    "master matches status",
@@ -95,7 +95,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 				testPrimaryServer("mariadb-repl-1", "Slave, Running", testPrimaryServerAddress(mdb, 1)),
 				testPrimaryServer("mariadb-repl-2", "Slave, Running", testPrimaryServerAddress(mdb, 2)),
 			},
-			wantIndex: ptr.To(0),
+			want: CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMaxScale},
 		},
 		{
 			name:    "status is stale",
@@ -105,7 +105,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 				testPrimaryServer("mariadb-repl-1", "Master, Running", testPrimaryServerAddress(mdb, 1)),
 				testPrimaryServer("mariadb-repl-2", "Slave, Running", testPrimaryServerAddress(mdb, 2)),
 			},
-			wantIndex: ptr.To(1),
+			want: CurrentPrimary{podIndex: ptr.To(1), source: primarySourceMaxScale},
 		},
 		{
 			name:    "status not set",
@@ -113,7 +113,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 			servers: []mxsclient.Data[*mxsclient.ServerAttributes]{
 				testPrimaryServer("mariadb-repl-2", "Master, Running", testPrimaryServerAddress(mdb, 2)),
 			},
-			wantIndex: ptr.To(2),
+			want: CurrentPrimary{podIndex: ptr.To(2), source: primarySourceMaxScale},
 		},
 		{
 			name:    "no master",
@@ -123,7 +123,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 				testPrimaryServer("mariadb-repl-1", "Slave, Running", testPrimaryServerAddress(mdb, 1)),
 				testPrimaryServer("mariadb-repl-2", "Running", testPrimaryServerAddress(mdb, 2)),
 			},
-			wantIndex: ptr.To(0),
+			want: CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMariaDB},
 		},
 		{
 			name:    "relay master is not master",
@@ -131,7 +131,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 			servers: []mxsclient.Data[*mxsclient.ServerAttributes]{
 				testPrimaryServer("mariadb-repl-1", "Relay Master, Slave, Running", testPrimaryServerAddress(mdb, 1)),
 			},
-			wantIndex: ptr.To(0),
+			want: CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMariaDB},
 		},
 		{
 			name:    "master address not mapped to a Pod",
@@ -139,7 +139,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 			servers: []mxsclient.Data[*mxsclient.ServerAttributes]{
 				testPrimaryServer("mariadb-repl-1", "Master, Running", "external.example.com"),
 			},
-			wantIndex: ptr.To(0),
+			want: CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMariaDB},
 		},
 		{
 			name:    "master not managed by MaxScale CR",
@@ -147,7 +147,7 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 			servers: []mxsclient.Data[*mxsclient.ServerAttributes]{
 				testPrimaryServer("other-server", "Master, Running", testPrimaryServerAddress(mdb, 1)),
 			},
-			wantIndex: ptr.To(0),
+			want: CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMariaDB},
 		},
 		{
 			name:    "server without attributes",
@@ -155,12 +155,12 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 			servers: []mxsclient.Data[*mxsclient.ServerAttributes]{
 				{ID: "mariadb-repl-1"},
 			},
-			wantIndex: ptr.To(0),
+			want: CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMariaDB},
 		},
 		{
-			name:      "no servers",
-			mariadb:   mdb,
-			wantIndex: ptr.To(0),
+			name:    "no servers",
+			mariadb: mdb,
+			want:    CurrentPrimary{podIndex: ptr.To(0), source: primarySourceMariaDB},
 		},
 	}
 
@@ -169,13 +169,13 @@ func TestPrimaryServerPodIndex(t *testing.T) {
 			serverIdx := ds.NewIndex(tt.servers, func(d mxsclient.Data[*mxsclient.ServerAttributes]) string {
 				return d.ID
 			})
-			index := primaryServerPodIndex(tt.mariadb, mxs, serverIdx, logr.Discard())
-			assert.Equal(t, tt.wantIndex, index)
+			primary := primaryServerPodIndex(tt.mariadb, mxs, serverIdx, logr.Discard())
+			assert.Equal(t, tt.want, primary)
 		})
 	}
 }
 
-func TestCurrentPrimaryPodIndex(t *testing.T) {
+func TestResolveCurrentPrimary(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := mariadbv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatalf("error adding to scheme: %v", err)
@@ -186,31 +186,31 @@ func TestCurrentPrimaryPodIndex(t *testing.T) {
 	mxsNoPrimaryClient.Spec.Monitor.Module = mariadbv1alpha1.MonitorModuleGalera
 
 	tests := []struct {
-		name      string
-		mariadb   *mariadbv1alpha1.MariaDB
-		objs      []ctrlclient.Object
-		wantIndex *int
+		name    string
+		mariadb *mariadbv1alpha1.MariaDB
+		objs    []ctrlclient.Object
+		want    CurrentPrimary
 	}{
 		{
-			name:      "MaxScale not enabled",
-			mariadb:   testPrimaryMariaDBWithStatus(ptr.To(1), false),
-			wantIndex: ptr.To(1),
+			name:    "MaxScale not enabled",
+			mariadb: testPrimaryMariaDBWithStatus(ptr.To(1), false),
+			want:    CurrentPrimary{podIndex: ptr.To(1), source: primarySourceMariaDB},
 		},
 		{
-			name:      "MaxScale not enabled and status not set",
-			mariadb:   testPrimaryMariaDBWithStatus(nil, false),
-			wantIndex: nil,
+			name:    "MaxScale not enabled and status not set",
+			mariadb: testPrimaryMariaDBWithStatus(nil, false),
+			want:    CurrentPrimary{podIndex: nil, source: primarySourceMariaDB},
 		},
 		{
-			name:      "MaxScale not found",
-			mariadb:   testPrimaryMariaDBWithStatus(ptr.To(1), true),
-			wantIndex: ptr.To(1),
+			name:    "MaxScale not found",
+			mariadb: testPrimaryMariaDBWithStatus(ptr.To(1), true),
+			want:    CurrentPrimary{podIndex: ptr.To(1), source: primarySourceMariaDB},
 		},
 		{
-			name:      "MaxScale primary client not found",
-			mariadb:   testPrimaryMariaDBWithStatus(ptr.To(2), true),
-			objs:      []ctrlclient.Object{mxsNoPrimaryClient},
-			wantIndex: ptr.To(2),
+			name:    "MaxScale primary client not found",
+			mariadb: testPrimaryMariaDBWithStatus(ptr.To(2), true),
+			objs:    []ctrlclient.Object{mxsNoPrimaryClient},
+			want:    CurrentPrimary{podIndex: ptr.To(2), source: primarySourceMariaDB},
 		},
 	}
 
@@ -220,9 +220,9 @@ func TestCurrentPrimaryPodIndex(t *testing.T) {
 			r := &ReplicationReconciler{
 				refResolver: refresolver.New(client),
 			}
-			index, err := r.currentPrimaryPodIndex(context.Background(), tt.mariadb, logr.Discard())
+			primary, err := r.resolveCurrentPrimary(context.Background(), tt.mariadb, logr.Discard())
 			assert.NoError(t, err)
-			assert.Equal(t, tt.wantIndex, index)
+			assert.Equal(t, tt.want, primary)
 		})
 	}
 }
