@@ -1,7 +1,10 @@
 package replication
 
 import (
+	"context"
 	"testing"
+
+	"github.com/go-logr/logr"
 )
 
 func TestDemoteToSlaveSupported(t *testing.T) {
@@ -73,5 +76,19 @@ func TestDemoteToSlaveSupported(t *testing.T) {
 				t.Errorf("expected %v, got %v", tt.want, got)
 			}
 		})
+	}
+}
+
+func TestSetGtidSlavePosEmpty(t *testing.T) {
+	gtid := ""
+	opts := []*ConfigureReplicaOpts{
+		{GtidSlavePos: &gtid},
+		{GtidSlavePos: &gtid, SkipGtidSlavePosIfAhead: true},
+	}
+	for _, o := range opts {
+		// An empty GtidSlavePos must be ignored without querying the server: a nil client would panic otherwise.
+		if err := setGtidSlavePos(context.Background(), nil, o, logr.Discard()); err != nil {
+			t.Errorf("unexpected error with opts %+v: %v", o, err)
+		}
 	}
 }
