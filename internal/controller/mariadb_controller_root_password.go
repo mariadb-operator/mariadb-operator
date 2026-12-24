@@ -70,6 +70,8 @@ func (r *MariaDBReconciler) reconcileRootPasswordInMariaDB(ctx context.Context, 
 		// server password is changed, the agents still hold the old password, so their probes
 		// fail and the Pod becomes unhealthy. Gating on health would deadlock the push that
 		// restores the probes. Pushing the env value is idempotent and non-destructive.
+		rootPassLogger.Info("Updating root password in data-plane...")
+
 		if result, err := r.reconcileRootPasswordInDataPlane(ctx, mariadb); !result.IsZero() || err != nil {
 			return result, err
 		}
@@ -88,8 +90,7 @@ func (r *MariaDBReconciler) reconcileRootPasswordInMariaDB(ctx context.Context, 
 	if result, err := r.shouldReconcileRootPassword(ctx, mariadb); !result.IsZero() || err != nil {
 		return result, err
 	}
-
-	rootPassLogger.Info("Root password changed. Updating.")
+	rootPassLogger.Info("Root password changed. Updating...")
 
 	sqlClient, err := mariadbsql.NewClientWithMariaDB(
 		ctx,
@@ -136,8 +137,8 @@ func (r *MariaDBReconciler) reconcileRootPasswordInMariaDB(ctx context.Context, 
 	}
 
 	r.Recorder.Eventf(mariadb, nil, corev1.EventTypeNormal, mariadbv1alpha1.ReasonMariaDBRootPasswordChanged,
-		mariadbv1alpha1.ReasonMariaDBRootPasswordChanged, "Root password updated successfully.")
-	rootPassLogger.Info("Root password updated successfully. Requeuing...")
+		mariadbv1alpha1.ReasonMariaDBRootPasswordChanged, "Root password successfully updated in server.")
+	rootPassLogger.Info("Root password successfully updated in server. Requeuing...")
 
 	return ctrl.Result{RequeueAfter: time.Second}, nil
 }
