@@ -29,6 +29,11 @@ jobs:
   workflows:
     name: Workflows
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      issues: write
+      pull-requests: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -37,15 +42,10 @@ jobs:
       # other validation. Lint the workflows themselves instead.
       # Shellcheck findings are filtered in .github/actionlint.yaml.
       - name: Lint GitHub Actions workflows
-        env:
-          # renovate: datasource=github-releases depName=rhysd/actionlint
-          ACTIONLINT_VERSION: "v1.7.12"
-        run: |
-          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -o "/tmp/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz"
-          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_checksums.txt" | grep " actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" > /tmp/actionlint.checksum
-          (cd /tmp && sha256sum -c actionlint.checksum)
-          tar -xz -f "/tmp/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz" -C /tmp actionlint
-          /tmp/actionlint -config-file .github/actionlint.yaml .github/workflows/*.yml
+        uses: reviewdog/action-actionlint@v1.85.3
+        with:
+          fail_level: error
+          actionlint_flags: -config-file .github/actionlint.yaml
 
   lint:
     name: Lint
