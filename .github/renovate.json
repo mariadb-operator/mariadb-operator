@@ -12,7 +12,7 @@
     "dependencies"
   ],
   "prHourlyLimit": 0,
-  "prConcurrentLimit": 20,
+  "prConcurrentLimit": 50,
   "automerge": true,
   "platformAutomerge": false,
   "osvVulnerabilityAlerts": true,
