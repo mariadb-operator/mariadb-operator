@@ -127,6 +127,15 @@
   ],
   "packageRules": [
     {
+      "description": "Hold k8s.io/* at v0.37.x: v0.38.0 moved to structured-merge-diff/v7, but the latest controller-runtime release (v0.25.3) still uses v6 in its fake client, so the pairing does not compile. Remove this hold when controller-runtime v0.26 (built for k8s.io v0.38) is released",
+      "matchPackageNames": [
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/client-go"
+      ],
+      "allowedVersions": "<0.38.0"
+    },
+    {
       "description": "Kubernetes libraries and tools sharing the Kubernetes release cycle",
       "groupName": "kubernetes",
       "matchPackageNames": [
