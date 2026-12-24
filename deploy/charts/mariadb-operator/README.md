@@ -98,6 +98,7 @@ Refer to the [helm documentation](https://github.com/mariadb-operator/mariadb-op
 | pdb.enabled | bool | `false` | Enable PodDisruptionBudget for the controller. |
 | pdb.maxUnavailable | int | `1` | Maximum number of unavailable Pods. You may also give a percentage, like `50%` |
 | podAnnotations | object | `{}` | Annotations to add to controller Pod |
+| podLabels | object | `{}` | Labels to add to controller Pod |
 | podSecurityContext | object | `{}` | Security context to add to controller Pod |
 | pprof.enabled | bool | `false` | Enable the pprof HTTP server. |
 | pprof.port | int | `6060` | The port where the pprof HTTP server listens. |
