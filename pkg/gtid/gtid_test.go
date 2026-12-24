@@ -317,3 +317,38 @@ func TestMergeByDomain(t *testing.T) {
 		})
 	}
 }
+
+func TestIsGtidPosAhead(t *testing.T) {
+	tests := []struct {
+		name    string
+		pos     string
+		target  string
+		want    bool
+		wantErr bool
+	}{
+		{name: "empty position", pos: "", target: "0-10-14401", want: false},
+		{name: "same position", pos: "0-10-14401", target: "0-10-14401", want: false},
+		{name: "behind", pos: "0-10-14400", target: "0-10-14401", want: false},
+		{name: "ahead", pos: "0-10-14438", target: "0-10-14401", want: true},
+		{name: "ahead with different server ID", pos: "0-11-748575", target: "0-10-748557", want: true},
+		{name: "missing target domain", pos: "1-10-100", target: "0-10-50", want: false},
+		{name: "ahead in one domain, equal in other", pos: "0-10-100,1-11-50", target: "0-10-90,1-11-50", want: true},
+		{name: "ahead in one domain, behind in other", pos: "0-10-100,1-11-40", target: "0-10-90,1-11-50", want: false},
+		{name: "extra domain in position", pos: "0-10-100,1-11-40", target: "0-10-90", want: true},
+		{name: "invalid position", pos: "foo", target: "0-10-90", wantErr: true},
+		{name: "empty target", pos: "0-10-90", target: "", want: false},
+		{name: "empty position and target", pos: "", target: "", want: false},
+		{name: "invalid target", pos: "0-10-90", target: "foo", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := IsGtidPosAhead(tt.pos, tt.target)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("unexpected result: got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
