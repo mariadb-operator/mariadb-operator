@@ -574,6 +574,57 @@ func TestOperatorHelmStrategy(t *testing.T) {
 	Expect(deployment.Spec.Strategy.RollingUpdate.MaxUnavailable.String()).To(Equal("0"))
 }
 
+func TestOperatorHelmPodLabels(t *testing.T) {
+	RegisterTestingT(t)
+	testCtx := t.Context()
+	selectorLabels := map[string]string{
+		"app.kubernetes.io/name":     "mariadb-operator",
+		"app.kubernetes.io/instance": operatorHelmReleaseName,
+	}
+
+	opts := &helm.Options{
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+
+	deploymentData := helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/operator/deployment.yaml"})
+	var deployment appsv1.Deployment
+	helm.UnmarshalK8SYaml(t, deploymentData, &deployment)
+
+	// Check default Pod labels
+	Expect(deployment.Spec.Template.Labels).To(Equal(selectorLabels))
+
+	// Test with extra Pod labels
+	opts = &helm.Options{
+		// see https://helm.sh/docs/intro/using_helm/#the-format-and-limitations-of---set
+		SetStrValues: map[string]string{
+			`podLabels.example\.com/enabled`: "true",
+			"podLabels.foo":                  "bar",
+		},
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+
+	deploymentData = helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/operator/deployment.yaml"})
+	deployment = appsv1.Deployment{}
+	helm.UnmarshalK8SYaml(t, deploymentData, &deployment)
+
+	Expect(deployment.Spec.Template.Labels).To(HaveKeyWithValue("example.com/enabled", "true"))
+	Expect(deployment.Spec.Template.Labels).To(HaveKeyWithValue("foo", "bar"))
+	for k, v := range selectorLabels {
+		Expect(deployment.Spec.Template.Labels).To(HaveKeyWithValue(k, v))
+	}
+	Expect(deployment.Spec.Selector.MatchLabels).To(Equal(selectorLabels))
+	Expect(deployment.Labels).ToNot(HaveKey("example.com/enabled"))
+	Expect(deployment.Labels).ToNot(HaveKey("foo"))
+}
+
 func TestWebhookHelmRevisionHistoryLimit(t *testing.T) {
 	RegisterTestingT(t)
 	testCtx := t.Context()
