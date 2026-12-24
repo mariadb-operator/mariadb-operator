@@ -424,7 +424,7 @@ func (r *ReplicationReconciler) getReplicaOpts(ctx context.Context, req *Reconci
 		return nil, fmt.Errorf("error getting change master GTID: %v", err)
 	}
 	replicaOpts := []ConfigureReplicaOpt{
-		WithGtidSlavePos(gtid),
+		WithBootstrapGtidSlavePos(gtid),
 		WithChangeMasterOpts(
 			sql.WithChangeMasterGtid(changeMasterGtid),
 		),

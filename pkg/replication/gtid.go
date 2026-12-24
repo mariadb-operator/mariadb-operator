@@ -222,6 +222,38 @@ func ParseAllGtids(rawGtid string) ([]Gtid, error) {
 	return gtids, nil
 }
 
+// IsGtidPosAhead returns true when the GTID position 'pos' contains every domain of 'target', with a sequence greater than or equal
+// to the target one, and is strictly ahead in at least one of them. An empty 'pos' or 'target' is never ahead.
+func IsGtidPosAhead(pos, target string) (bool, error) {
+	if pos == "" || target == "" {
+		return false, nil
+	}
+	posGtids, err := ParseAllGtids(pos)
+	if err != nil {
+		return false, fmt.Errorf("error parsing GTID position: %v", err)
+	}
+	targetGtids, err := ParseAllGtids(target)
+	if err != nil {
+		return false, fmt.Errorf("error parsing target GTID: %v", err)
+	}
+	posByDomain := make(map[uint32]uint64, len(posGtids))
+	for _, g := range posGtids {
+		posByDomain[g.DomainID] = g.SequenceID
+	}
+
+	isAhead := false
+	for _, g := range targetGtids {
+		seq, ok := posByDomain[g.DomainID]
+		if !ok || seq < g.SequenceID {
+			return false, nil
+		}
+		if seq > g.SequenceID {
+			isAhead = true
+		}
+	}
+	return isAhead, nil
+}
+
 func FilterByDomain(gtids []Gtid, keepDomains ...uint32) []Gtid {
 	var filtered []Gtid
 	keepMap := make(map[uint32]bool)

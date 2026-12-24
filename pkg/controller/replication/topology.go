@@ -9,6 +9,7 @@ import (
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/version"
@@ -24,7 +25,9 @@ var (
 type ConfigureReplicaOpts struct {
 	GtidSlavePos      *string
 	ResetGtidSlavePos bool
-	ChangeMasterOpts  []sql.ChangeMasterOpt
+	// SkipGtidSlavePosIfAhead skips setting GtidSlavePos when the replica's current gtid_slave_pos is already ahead of it.
+	SkipGtidSlavePosIfAhead bool
+	ChangeMasterOpts        []sql.ChangeMasterOpt
 }
 
 type ConfigureReplicaOpt func(*ConfigureReplicaOpts)
@@ -32,6 +35,18 @@ type ConfigureReplicaOpt func(*ConfigureReplicaOpts)
 func WithGtidSlavePos(gtid string) ConfigureReplicaOpt {
 	return func(cro *ConfigureReplicaOpts) {
 		cro.GtidSlavePos = &gtid
+	}
+}
+
+// WithBootstrapGtidSlavePos sets the gtid_slave_pos of a replica bootstrapped from a backup, unless the replica is already
+// ahead of it, e.g. because replication was started before the operator configured it: rewinding its
+// position would replay already applied transactions, resulting in errors 1062 or 1950.
+// Positions are compared by sequence number per domain, regardless of the server ID. A replica that replicated from a divergent
+// source is not detected here: gtid_strict_mode surfaces it when it connects to the primary (error 1236).
+func WithBootstrapGtidSlavePos(gtid string) ConfigureReplicaOpt {
+	return func(cro *ConfigureReplicaOpts) {
+		cro.GtidSlavePos = &gtid
+		cro.SkipGtidSlavePosIfAhead = true
 	}
 }
 
@@ -178,14 +193,8 @@ func (r *singleClusterTopology) ConfigureReplica(ctx context.Context, client *sq
 	if err := client.StopSlave(ctx); err != nil {
 		return fmt.Errorf("error stopping slaves: %v", err)
 	}
-	if opts.GtidSlavePos != nil {
-		if err := client.SetGtidSlavePos(ctx, *opts.GtidSlavePos); err != nil {
-			return fmt.Errorf("error setting slave position %s: %v", *opts.GtidSlavePos, err)
-		}
-	} else if opts.ResetGtidSlavePos {
-		if err := client.ResetGtidSlavePos(ctx); err != nil {
-			return fmt.Errorf("error resetting slave position: %v", err)
-		}
+	if err := setGtidSlavePos(ctx, client, &opts, r.logger); err != nil {
+		return err
 	}
 	if err := client.EnableReadOnly(ctx); err != nil {
 		return fmt.Errorf("error enabling read_only: %v", err)
@@ -195,6 +204,36 @@ func (r *singleClusterTopology) ConfigureReplica(ctx context.Context, client *sq
 	}
 	if err := client.StartSlave(ctx); err != nil {
 		return fmt.Errorf("error starting slave: %v", err)
+	}
+	return nil
+}
+
+// setGtidSlavePos sets or resets gtid_slave_pos according to the options. An empty GtidSlavePos is ignored.
+// Replication must be stopped beforehand.
+func setGtidSlavePos(ctx context.Context, client *sql.Client, opts *ConfigureReplicaOpts, logger logr.Logger) error {
+	if opts.GtidSlavePos != nil && *opts.GtidSlavePos != "" {
+		if opts.SkipGtidSlavePosIfAhead {
+			currentPos, err := client.GtidSlavePos(ctx)
+			if err != nil {
+				return fmt.Errorf("error getting slave position: %v", err)
+			}
+			isAhead, err := replication.IsGtidPosAhead(currentPos, *opts.GtidSlavePos)
+			if err != nil {
+				return fmt.Errorf("error comparing slave position %s with %s: %v", currentPos, *opts.GtidSlavePos, err)
+			}
+			if isAhead {
+				logger.Info("Replica already replicated beyond GTID. Preserving slave position",
+					"gtid", *opts.GtidSlavePos, "gtid-slave-pos", currentPos)
+				return nil
+			}
+		}
+		if err := client.SetGtidSlavePos(ctx, *opts.GtidSlavePos); err != nil {
+			return fmt.Errorf("error setting slave position %s: %v", *opts.GtidSlavePos, err)
+		}
+	} else if opts.ResetGtidSlavePos {
+		if err := client.ResetGtidSlavePos(ctx); err != nil {
+			return fmt.Errorf("error resetting slave position: %v", err)
+		}
 	}
 	return nil
 }
@@ -448,14 +487,8 @@ func (m *multiClusterTopology) configureSecondaryReplica(ctx context.Context, cl
 		return fmt.Errorf("error resetting local replica: %v", err)
 	}
 
-	if opts.GtidSlavePos != nil {
-		if err := client.SetGtidSlavePos(ctx, *opts.GtidSlavePos); err != nil {
-			return fmt.Errorf("error setting slave position %s: %v", *opts.GtidSlavePos, err)
-		}
-	} else if opts.ResetGtidSlavePos {
-		if err := client.ResetGtidSlavePos(ctx); err != nil {
-			return fmt.Errorf("error resetting slave position: %v", err)
-		}
+	if err := setGtidSlavePos(ctx, client, &opts, m.logger); err != nil {
+		return err
 	}
 	if err := client.EnableReadOnly(ctx); err != nil {
 		return fmt.Errorf("error enabling read_only: %v", err)
