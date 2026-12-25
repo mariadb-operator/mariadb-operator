@@ -3,9 +3,9 @@ package conditions
 import (
 	"fmt"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	jobpkg "github.com/mariadb-operator/mariadb-operator/v26/pkg/job"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	jobpkg "github.com/mariadb-operator/mariadb-operator/v27/pkg/job"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

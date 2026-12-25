@@ -6,7 +6,7 @@ Guidance for AI coding agents working in `mariadb-operator`. Read this before ma
 
 `mariadb-operator` is a Kubernetes operator that manages the full lifecycle of MariaDB: provisioning, high availability (MariaDB native replication and Galera), multi-cluster topologies, backups (logical and physical), point-in-time recovery, users/grants/databases as code, MaxScale proxying, TLS, metrics and updates.
 
-- **Module**: `github.com/mariadb-operator/mariadb-operator/v26`.
+- **Module**: `github.com/mariadb-operator/mariadb-operator/v27`.
 - **API group**: `k8s.mariadb.com/v1alpha1`
 - **Stack**: Go, controller-runtime, Kubebuilder markers + controller-gen, Ginkgo v2/Gomega, envtest, KIND, Helm
 - **Docs**: `docs/*.md` (feature-oriented, one file per topic — see Feature Map)

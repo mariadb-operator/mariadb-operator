@@ -26,7 +26,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/test/utils"
+	"github.com/mariadb-operator/mariadb-operator/v27/test/utils"
 )
 
 var (

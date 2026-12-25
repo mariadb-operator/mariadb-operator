@@ -5,10 +5,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-logr/logr"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/router"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/filemanager"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/router"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/filemanager"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
 )
 
 type GtidHandler struct {
