@@ -32,6 +32,8 @@ type MinioOpts struct {
 	Prefix              string
 	AllowNestedPrefixes bool
 	SSECCustomerKey     string
+	SSEType             string
+	SSEKMSKeyID         string
 }
 
 func (o *MinioOpts) getCredentials() *credentials.Credentials {
@@ -94,6 +96,14 @@ func WithAllowNestedPrefixes(allowNestedPrefixes bool) MinioOpt {
 func WithSSECCustomerKey(ssecCustomerKey string) MinioOpt {
 	return func(m *MinioOpts) {
 		m.SSECCustomerKey = ssecCustomerKey
+	}
+}
+
+// WithSSE requests S3 managed server-side encryption (AES256 or aws:kms) on uploads.
+func WithSSE(sseType, kmsKeyID string) MinioOpt {
+	return func(m *MinioOpts) {
+		m.SSEType = sseType
+		m.SSEKMSKeyID = kmsKeyID
 	}
 }
 
@@ -162,6 +172,9 @@ func NewMinioClientFromS3Config(
 			return nil, fmt.Errorf("error getting SSEC key: %v", err)
 		}
 		minioOpts = append(minioOpts, WithSSECCustomerKey(ssecKey))
+	}
+	if s3.SSE != nil {
+		minioOpts = append(minioOpts, WithSSE(string(s3.SSE.Type), s3.SSE.KMSKeyID))
 	}
 
 	minioOpts = append(minioOpts, mOpts...)
@@ -341,6 +354,13 @@ func (c *Client) putObjectOptions() (*minio.PutObjectOptions, error) {
 		return nil, fmt.Errorf("error creating SSE-C encryption: %v", err)
 	} else if sse != nil {
 		putOpts.ServerSideEncryption = sse
+		return &putOpts, nil
+	}
+	// SSE-S3 and SSE-KMS only apply to uploads, S3 decrypts on reads by itself.
+	if sse, err := c.getSSE(); err != nil {
+		return nil, fmt.Errorf("error creating server-side encryption: %v", err)
+	} else if sse != nil {
+		putOpts.ServerSideEncryption = sse
 	}
 	return &putOpts, nil
 }
@@ -383,6 +403,20 @@ func (c *Client) getSSEC() (encrypt.ServerSide, error) {
 		return nil, fmt.Errorf("error creating SSE-C encryption: %v", err)
 	}
 	return sse, nil
+}
+
+// getSSE returns the SSE-S3 or SSE-KMS encryption object if SSEType is configured.
+func (c *Client) getSSE() (encrypt.ServerSide, error) {
+	switch v1alpha1.SSEType(c.SSEType) {
+	case "":
+		return nil, nil
+	case v1alpha1.SSETypeS3:
+		return encrypt.NewSSE(), nil
+	case v1alpha1.SSETypeKMS:
+		return encrypt.NewSSEKMS(c.SSEKMSKeyID, nil)
+	default:
+		return nil, fmt.Errorf("unsupported server-side encryption type %q", c.SSEType)
+	}
 }
 
 func getMinioOptions(opts MinioOpts) (*minio.Options, error) {

@@ -10,6 +10,7 @@
 - [Scheduling](#scheduling)
 - [Compression](#compression)
 - [Server-Side Encryption with Customer-Provided Keys (SSE-C) For S3](#server-side-encryption-with-customer-provided-keys-sse-c-for-s3)
+- [Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)](#server-side-encryption-with-s3-or-kms-managed-keys-sse-s3-sse-kms)
 - [Retention policy](#retention-policy)
 - [Target policy](#target-policy)
 - [Restoration](#restoration)
@@ -195,6 +196,30 @@ spec:
 
 > [!NOTE]
 > When restoring from SSE-C encrypted backups via `bootstrapFrom`, the same key must be provided in the S3 configuration.
+
+## Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)
+
+If you'd rather let S3 manage the keys, you can request SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) on uploads. With `aws:kms`, `kmsKeyId` is optional and accepts a key ID, key ARN or alias; when omitted, S3 uses the AWS managed `aws/s3` key. This is useful when the bucket policy requires encrypted uploads, for example on EKS with IRSA:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PhysicalBackup
+metadata:
+  name: physicalbackup
+spec:
+  mariaDbRef:
+    name: mariadb
+  storage:
+    s3:
+      bucket: physicalbackups
+      endpoint: s3.amazonaws.com
+      region: us-east-1
+      sse:
+        type: aws:kms
+        kmsKeyId: alias/mariadb-backups
+```
+
+`sse` and `ssec` cannot be used together. No extra configuration is needed to restore these backups, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
 
 ## Retention policy
 

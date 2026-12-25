@@ -129,6 +129,107 @@ var _ = Describe("Backup webhook", func() {
 				false,
 			),
 			Entry(
+				"S3 with SSE-KMS",
+				&v1alpha1.Backup{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "backup-s3-sse-kms",
+						Namespace: testNamespace,
+					},
+					Spec: v1alpha1.BackupSpec{
+						Compression: v1alpha1.CompressGzip,
+						Storage: v1alpha1.BackupStorage{
+							S3: &v1alpha1.S3{
+								Bucket:   "test",
+								Endpoint: "test",
+								SSE: &v1alpha1.SSEConfig{
+									Type:     v1alpha1.SSETypeKMS,
+									KMSKeyID: "alias/backups",
+								},
+							},
+						},
+						MariaDBRef: v1alpha1.MariaDBRef{
+							ObjectReference: v1alpha1.ObjectReference{
+								Name: "mariadb-webhook",
+							},
+							WaitForIt: true,
+						},
+						BackoffLimit:  10,
+						RestartPolicy: corev1.RestartPolicyOnFailure,
+					},
+				},
+				false,
+			),
+			Entry(
+				"S3 with SSE and SSE-C",
+				&v1alpha1.Backup{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "backup-s3-sse-ssec",
+						Namespace: testNamespace,
+					},
+					Spec: v1alpha1.BackupSpec{
+						Compression: v1alpha1.CompressGzip,
+						Storage: v1alpha1.BackupStorage{
+							S3: &v1alpha1.S3{
+								Bucket:   "test",
+								Endpoint: "test",
+								SSE: &v1alpha1.SSEConfig{
+									Type:     v1alpha1.SSETypeKMS,
+									KMSKeyID: "alias/backups",
+								},
+								SSEC: &v1alpha1.SSECConfig{
+									CustomerKeySecretKeyRef: v1alpha1.SecretKeySelector{
+										LocalObjectReference: v1alpha1.LocalObjectReference{
+											Name: "ssec-key",
+										},
+										Key: "key",
+									},
+								},
+							},
+						},
+						MariaDBRef: v1alpha1.MariaDBRef{
+							ObjectReference: v1alpha1.ObjectReference{
+								Name: "mariadb-webhook",
+							},
+							WaitForIt: true,
+						},
+						BackoffLimit:  10,
+						RestartPolicy: corev1.RestartPolicyOnFailure,
+					},
+				},
+				true,
+			),
+			Entry(
+				"S3 with SSE-S3 and KMS key",
+				&v1alpha1.Backup{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "backup-s3-sse-s3-kms-key",
+						Namespace: testNamespace,
+					},
+					Spec: v1alpha1.BackupSpec{
+						Compression: v1alpha1.CompressGzip,
+						Storage: v1alpha1.BackupStorage{
+							S3: &v1alpha1.S3{
+								Bucket:   "test",
+								Endpoint: "test",
+								SSE: &v1alpha1.SSEConfig{
+									Type:     v1alpha1.SSETypeS3,
+									KMSKeyID: "alias/backups",
+								},
+							},
+						},
+						MariaDBRef: v1alpha1.MariaDBRef{
+							ObjectReference: v1alpha1.ObjectReference{
+								Name: "mariadb-webhook",
+							},
+							WaitForIt: true,
+						},
+						BackoffLimit:  10,
+						RestartPolicy: corev1.RestartPolicyOnFailure,
+					},
+				},
+				true,
+			),
+			Entry(
 				"Invalid compression",
 				&v1alpha1.Backup{
 					ObjectMeta: metav1.ObjectMeta{

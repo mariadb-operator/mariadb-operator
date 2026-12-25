@@ -1132,6 +1132,9 @@ func s3Opts(s3 *mariadbv1alpha1.S3) []command.BackupOpt {
 		caCertPath := filepath.Join(S3PKIMountPath, s3.TLS.CASecretKeyRef.Key)
 		cmdOpts = append(cmdOpts, command.WithS3CACertPath(caCertPath))
 	}
+	if s3.SSE != nil {
+		cmdOpts = append(cmdOpts, command.WithS3SSE(string(s3.SSE.Type), s3.SSE.KMSKeyID))
+	}
 	return cmdOpts
 }
 
