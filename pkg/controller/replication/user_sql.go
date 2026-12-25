@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 	"k8s.io/utils/ptr"
 )
 

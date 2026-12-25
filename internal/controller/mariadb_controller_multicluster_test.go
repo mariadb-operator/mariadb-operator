@@ -1,11 +1,11 @@
 package controller
 
 import (
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	replicationctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	replicationctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	. "github.com/onsi/gomega/gstruct"

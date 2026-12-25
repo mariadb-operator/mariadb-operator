@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"text/template"
 
-	env "github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	env "github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 )
 
 func NewReplicationConfig(env *env.PodEnvironment) ([]byte, error) {
