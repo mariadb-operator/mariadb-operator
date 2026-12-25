@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	galerakeys "github.com/mariadb-operator/mariadb-operator/v26/pkg/galera/config/keys"
+	"github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	galerakeys "github.com/mariadb-operator/mariadb-operator/v27/pkg/galera/config/keys"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"

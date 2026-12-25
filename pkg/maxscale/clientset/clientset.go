@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
-	mxsclient "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/client"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	stsobj "github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
+	mxsclient "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/client"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	stsobj "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )

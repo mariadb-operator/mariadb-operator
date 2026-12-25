@@ -6,9 +6,9 @@ import (
 	"time"
 
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"

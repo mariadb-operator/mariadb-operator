@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	mariadbsql "github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
+	mariadbsql "github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 )
 
 func TestUpdateRootUserPassword(t *testing.T) {

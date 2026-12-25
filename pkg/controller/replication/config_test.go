@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	env "github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
+	env "github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
 	"k8s.io/utils/ptr"
 )
 

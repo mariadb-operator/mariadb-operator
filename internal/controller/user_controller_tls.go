@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	certctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/certificate"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	certctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/certificate"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )

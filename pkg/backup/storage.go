@@ -6,9 +6,9 @@ import (
 	"os"
 
 	"github.com/go-logr/logr"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/azure"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	mariadbminio "github.com/mariadb-operator/mariadb-operator/v26/pkg/minio"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/azure"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	mariadbminio "github.com/mariadb-operator/mariadb-operator/v27/pkg/minio"
 )
 
 type BackupStorage interface {

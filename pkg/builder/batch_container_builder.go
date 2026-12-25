@@ -1,11 +1,11 @@
 package builder
 
 import (
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	cmd "github.com/mariadb-operator/mariadb-operator/v26/pkg/command"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	kadapter "github.com/mariadb-operator/mariadb-operator/v26/pkg/kubernetes/adapter"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	cmd "github.com/mariadb-operator/mariadb-operator/v27/pkg/command"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	kadapter "github.com/mariadb-operator/mariadb-operator/v27/pkg/kubernetes/adapter"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
 )
