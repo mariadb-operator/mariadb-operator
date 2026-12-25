@@ -8,7 +8,7 @@ EC_HASH ?= -sha256
 # CAs =====================================================================================================================================
 
 .PHONY: ca
-ca: ca-server ca-client ca-mxs-admin ca-minio ## Generates CA keypairs.
+ca: ca-server ca-client ca-mxs-admin ca-rustfs ## Generates CA keypairs.
 
 CA_SECRET_NAME ?=
 CA_SECRET_NAMESPACE ?=
@@ -76,16 +76,21 @@ ca-mxs-listener: ## Generates MaxScale listener CA keypair.
 	CA_SUBJECT="/CN=maxscale-listener-ca" \
 	$(MAKE) ca-root
 
-CA_MINIO_CERT ?= $(CA_DIR)/minio.crt 
-CA_MINIO_KEY ?= $(CA_DIR)/minio.key 
-.PHONY: ca-minio
-ca-minio: ## Generates minio CA keypair.
-	CA_SECRET_NAME=minio-ca \
+CA_RUSTFS_CERT ?= $(CA_DIR)/rustfs.crt 
+CA_RUSTFS_KEY ?= $(CA_DIR)/rustfs.key 
+.PHONY: ca-rustfs
+ca-rustfs: ## Generates rustfs CA keypair.
+	CA_SECRET_NAME=rustfs-ca \
 	CA_SECRET_NAMESPACE=default \
-	CA_CERT=$(CA_MINIO_CERT) \
-	CA_KEY=$(CA_MINIO_KEY) \
-	CA_SUBJECT="/CN=minio-ca" \
+	CA_CERT=$(CA_RUSTFS_CERT) \
+	CA_KEY=$(CA_RUSTFS_KEY) \
+	CA_SUBJECT="/CN=rustfs-ca" \
 	$(MAKE) ca-root
+
+.PHONY: ca-minio
+ca-minio: ## Deprecated: use ca-rustfs instead.
+	@echo "ca-minio is deprecated, use ca-rustfs instead."
+	@$(MAKE) -s ca-rustfs
 
 CERT_SECRET_NAME ?=
 CERT_SECRET_NAMESPACE ?=
@@ -105,6 +110,26 @@ cert-leaf: ## Generates leaf certificate keypair.
 	@openssl req -new -key $(KEY) $(EC_HASH) -days 365 \
 		-CA $(CA_CERT) -CAkey $(CA_KEY) \
 		-out $(CERT) -subj $(CERT_SUBJECT) -addext $(CERT_ALT_NAMES)
+
+	CERT_SECRET_NAME=$(CERT_SECRET_NAME) \
+	CERT_SECRET_NAMESPACE=$(CERT_SECRET_NAMESPACE) \
+	CERT=$(CERT) \
+	KEY=$(KEY) \
+	$(MAKE) cert-secret-tls
+
+# Like cert-leaf, but issues a proper end-entity server certificate (CA:FALSE).
+# Some TLS clients (e.g. RustFS's rc, built on rustls) reject the CA:TRUE
+# leaves cert-leaf produces.
+.PHONY: cert-leaf-server
+cert-leaf-server: ## Generates a CA:FALSE server leaf certificate keypair.
+	@mkdir -p $(PKI_DIR)
+	@openssl ecparam -genkey -name $(EC_PARAM) -noout -out $(KEY)
+	@openssl req -new -key $(KEY) $(EC_HASH) -days 365 \
+		-CA $(CA_CERT) -CAkey $(CA_KEY) \
+		-out $(CERT) -subj $(CERT_SUBJECT) -addext $(CERT_ALT_NAMES) \
+		-addext "basicConstraints=critical,CA:FALSE" \
+		-addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+		-addext "extendedKeyUsage=serverAuth"
 
 	CERT_SECRET_NAME=$(CERT_SECRET_NAME) \
 	CERT_SECRET_NAMESPACE=$(CERT_SECRET_NAMESPACE) \
@@ -247,21 +272,26 @@ cert-webhook: ca ## Generates webhook private key and certificate for local deve
 	CERT_ALT_NAMES="subjectAltName=DNS:localhost,IP:127.0.0.1" \
 	$(MAKE) cert-leaf
 
-# Minio ===================================================================================================================================
+# RustFS ===================================================================================================================================
 
-MINIO_PKI_DIR ?= /tmp/pki-minio
+RUSTFS_PKI_DIR ?= /tmp/pki-rustfs
+.PHONY: cert-rustfs
+cert-rustfs: ca ## Generates rustfs private key and certificate for local development.
+	PKI_DIR=$(RUSTFS_PKI_DIR) \
+	CERT_SECRET_NAME=rustfs-tls \
+	CERT_SECRET_NAMESPACE=rustfs \
+	CA_CERT=$(CA_RUSTFS_CERT) \
+	CA_KEY=$(CA_RUSTFS_KEY) \
+	CERT=$(RUSTFS_PKI_DIR)/tls.crt \
+	KEY=$(RUSTFS_PKI_DIR)/tls.key \
+	CERT_SUBJECT="/CN=rustfs-svc.rustfs.svc.cluster.local" \
+	CERT_ALT_NAMES="subjectAltName=DNS:rustfs,DNS:rustfs.rustfs,DNS:rustfs-svc,DNS:rustfs-svc.rustfs,DNS:rustfs-svc.rustfs.svc.cluster.local,DNS:rustfs.mariadb.com" \
+	$(MAKE) cert-leaf-server
+
 .PHONY: cert-minio
-cert-minio: ca ## Generates minio private key and certificate for local development.
-	PKI_DIR=$(MINIO_PKI_DIR) \
-	CERT_SECRET_NAME=minio-tls \
-	CERT_SECRET_NAMESPACE=minio \
-	CA_CERT=$(CA_MINIO_CERT) \
-	CA_KEY=$(CA_MINIO_KEY) \
-	CERT=$(MINIO_PKI_DIR)/tls.crt \
-	KEY=$(MINIO_PKI_DIR)/tls.key \
-	CERT_SUBJECT="/CN=minio.minio.svc.cluster.local" \
-	CERT_ALT_NAMES="subjectAltName=DNS:minio,DNS:minio.minio,DNS:minio.minio.svc.cluster.local,DNS:minio.mariadb.com" \
-	$(MAKE) cert-leaf
+cert-minio: ## Deprecated: use cert-rustfs instead.
+	@echo "cert-minio is deprecated, use cert-rustfs instead."
+	@$(MAKE) -s cert-rustfs
 
 # Secrets =================================================================================================================================
 
@@ -293,4 +323,4 @@ cert-secret-tls: kubectl ## Creates a TLS Secret.
 # Entrypoint ==============================================================================================================================
 
 .PHONY: cert
-cert: cert-mariadb cert-mariadb-galera cert-mariadb-repl cert-mxs-galera cert-mxs-repl cert-webhook cert-minio ## Generate certificates.
+cert: cert-mariadb cert-mariadb-galera cert-mariadb-repl cert-mxs-galera cert-mxs-repl cert-webhook cert-rustfs ## Generate certificates.

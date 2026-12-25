@@ -58,7 +58,7 @@ delete-in-cluster: require-in-cluster-mode cluster-delete ## Delete the slot clu
 	rm -f .cluster.mk
 
 .PHONY: install-in-cluster
-install-in-cluster: require-in-cluster-mode install install-csi-hostpath install-minio install-cert-manager install-azurite ## Install dependencies in the slot cluster.
+install-in-cluster: require-in-cluster-mode install install-csi-hostpath install-rustfs install-cert-manager install-azurite ## Install dependencies in the slot cluster.
 
 # Image with the integration tests binary, see Dockerfile.test.
 TEST_IMG ?= $(IMG_NAME)-test:$(VERSION)

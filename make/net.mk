@@ -68,10 +68,11 @@ host-monitoring: ## Add monitoring hosts to /etc/hosts.
 	@./hack/add_host.sh 0 190 prometheus
 	@./hack/add_host.sh 0 191 grafana
 
-.PHONY: host-minio
-host-minio: ## Add minio hosts to /etc/hosts.
-	@./hack/add_host.sh 0 200 minio
-	@./hack/add_host.sh 0 201 minio-console
+.PHONY: host-rustfs
+host-rustfs: ## Add rustfs hosts to /etc/hosts.
+	@./hack/add_host.sh 0 200 rustfs
+	@./hack/add_host.sh 0 200 rustfs-svc
+	@./hack/add_host.sh 0 200 rustfs-svc.rustfs.svc.cluster.local
 
 .PHONY: host-maxscale-repl
 host-maxscale-repl: ## Add maxscale-repl hosts to /etc/hosts.
@@ -130,7 +131,7 @@ host-multi-cluster-mxs: ## Add multi-cluster maxscale hosts to /etc/hosts.
 	@./hack/add_host.sh 1 27 maxscale-eu-central-1.maxscale-eu-central-internal.default.svc.cluster.local
 
 .PHONY: host
-host: host-mariadb host-mdb-test host-mdb-emulated-external-test host-mxs-test host-mariadb-repl host-mariadb-galera host-mariadb-galera-test host-monitoring host-minio host-maxscale-repl host-maxscale-galera host-maxscale-gui host-multi-cluster host-multi-cluster-mxs host-azurite ## Configure hosts for local development.
+host: host-mariadb host-mdb-test host-mdb-emulated-external-test host-mxs-test host-mariadb-repl host-mariadb-galera host-mariadb-galera-test host-monitoring host-rustfs host-maxscale-repl host-maxscale-galera host-maxscale-gui host-multi-cluster host-multi-cluster-mxs host-azurite ## Configure hosts for local development.
 
 .PHONY: net
 net: require-host-mode install-metallb host ## Configure networking for local development.
