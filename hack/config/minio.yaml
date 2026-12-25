@@ -4,7 +4,7 @@ image:
   tag: RELEASE.2026-08-04T00-00-00Z
 mcImage:
   repository: docker.io/pgsty/mc
-  tag: RELEASE.2026-09-16T00-00-00Z
+  tag: RELEASE.2026-12-16T00-00-00Z
 
 minioAPIPort: "9000"
 minioConsolePort: "9001"
