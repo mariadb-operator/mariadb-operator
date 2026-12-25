@@ -5,10 +5,10 @@ import (
 	"fmt"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	ds "github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	mxsclient "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/client"
-	mxsclientset "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/clientset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	ds "github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	mxsclient "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/client"
+	mxsclientset "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/clientset"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 

@@ -11,8 +11,8 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/go-mysql-org/go-mysql/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 

@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/google/go-cmp/cmp"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
 	"github.com/stretchr/testify/assert"
 	"sigs.k8s.io/yaml"
 )
