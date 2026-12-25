@@ -84,7 +84,7 @@
       ],
       "env": {
         "AWS_ACCESS_KEY_ID": "mariadb-operator",
-        "AWS_SECRET_ACCESS_KEY": "Minio11!",
+        "AWS_SECRET_ACCESS_KEY": "Rustfs11!",
       },
       "cwd": "${workspaceRoot}",
       "dlvFlags": ["--check-go-version=false"]
@@ -114,7 +114,7 @@
       ],
       "env": {
         "AWS_ACCESS_KEY_ID": "mariadb-operator",
-        "AWS_SECRET_ACCESS_KEY": "Minio11!",
+        "AWS_SECRET_ACCESS_KEY": "Rustfs11!",
       },
       "cwd": "${workspaceRoot}",
       "dlvFlags": ["--check-go-version=false"]
@@ -198,7 +198,7 @@
       ],
       "env": {
         "AWS_ACCESS_KEY_ID": "mariadb-operator",
-        "AWS_SECRET_ACCESS_KEY": "Minio11!",
+        "AWS_SECRET_ACCESS_KEY": "Rustfs11!",
       },
       "cwd": "${workspaceRoot}",
       "dlvFlags": ["--check-go-version=false"]

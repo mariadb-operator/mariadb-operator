@@ -87,11 +87,6 @@ ca-rustfs: ## Generates rustfs CA keypair.
 	CA_SUBJECT="/CN=rustfs-ca" \
 	$(MAKE) ca-root
 
-.PHONY: ca-minio
-ca-minio: ## Deprecated: use ca-rustfs instead.
-	@echo "ca-minio is deprecated, use ca-rustfs instead."
-	@$(MAKE) -s ca-rustfs
-
 CERT_SECRET_NAME ?=
 CERT_SECRET_NAMESPACE ?=
 CA_CERT ?=
@@ -287,11 +282,6 @@ cert-rustfs: ca ## Generates rustfs private key and certificate for local develo
 	CERT_SUBJECT="/CN=rustfs-svc.rustfs.svc.cluster.local" \
 	CERT_ALT_NAMES="subjectAltName=DNS:rustfs,DNS:rustfs.rustfs,DNS:rustfs-svc,DNS:rustfs-svc.rustfs,DNS:rustfs-svc.rustfs.svc.cluster.local,DNS:rustfs.mariadb.com" \
 	$(MAKE) cert-leaf-server
-
-.PHONY: cert-minio
-cert-minio: ## Deprecated: use cert-rustfs instead.
-	@echo "cert-minio is deprecated, use cert-rustfs instead."
-	@$(MAKE) -s cert-rustfs
 
 # Secrets =================================================================================================================================
 

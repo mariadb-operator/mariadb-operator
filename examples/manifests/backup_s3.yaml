@@ -25,15 +25,3 @@ spec:
         caSecretKeyRef:
           name: rustfs-ca
           key: ca.crt
-    # s3:
-    #   bucket: mariadb-operator
-    #   endpoint: play.min.io
-    #   region:  us-east-1
-    #   accessKeyIdSecretKeyRef:
-    #     name: minio-play
-    #     key: access-key-id
-    #   secretAccessKeySecretKeyRef:
-    #     name: minio-play
-    #     key: secret-access-key
-    #   tls:
-    #     enabled: true

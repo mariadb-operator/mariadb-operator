@@ -1,4 +1,4 @@
-# Development S3 storage, replacing MinIO (see hack/install_rustfs.sh).
+# Development S3 storage (see hack/install_rustfs.sh).
 # Buckets and non-root users are not chart values: they are provisioned by the
 # rustfs-provision Job (hack/manifests/rustfs/provision.yaml) after install.
 mode:

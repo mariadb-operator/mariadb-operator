@@ -104,7 +104,7 @@ CERT_CONTROLLER_FLAGS ?= --log-dev --log-level=debug --log-time-encoder=iso8601 
 cert-controller: require-host-mode lint ## Run a cert-controller from your host.
 	$(GO) run cmd/controller/*.go cert-controller $(CERT_CONTROLLER_FLAGS)
 
-BACKUP_ENV ?= AWS_ACCESS_KEY_ID=mariadb-operator AWS_SECRET_ACCESS_KEY=Minio11!
+BACKUP_ENV ?= AWS_ACCESS_KEY_ID=mariadb-operator AWS_SECRET_ACCESS_KEY=Rustfs11!
 BACKUP_COMMON_FLAGS ?= --path=backup --target-file-path=backup/0-backup-target.txt \
 	--s3 --s3-bucket=backups --s3-endpoint=rustfs:9000 --s3-region=us-east-1 --s3-tls --s3-ca-cert-path=/tmp/pki/ca/tls.crt \
 	--compression=gzip --log-dev --log-level=debug --log-time-encoder=iso8601
@@ -147,7 +147,7 @@ AGENT_FLAGS ?= $(RUN_FLAGS) $(AGENT_AUTH_FLAGS) --config-dir=mariadb/config --st
 agent: local-dir ## Run agent from your host.
 	$(POD_ENV) $(GO) run cmd/controller/*.go agent $(AGENT_FLAGS)
 
-PITR_ENV ?= AWS_ACCESS_KEY_ID=mariadb-operator AWS_SECRET_ACCESS_KEY=Minio11!
+PITR_ENV ?= AWS_ACCESS_KEY_ID=mariadb-operator AWS_SECRET_ACCESS_KEY=Rustfs11!
 PITR_FLAGS ?= --path=binlogs --target-file-path=binlogs/0-binlog-target.txt \
 	--start-gtid=0-10-1 --target-time=2027-01-20T10:00:00Z \
 	--s3-bucket=binlogs --s3-prefix=mariadb --s3-endpoint=rustfs-svc.rustfs.svc.cluster.local:9000 --s3-region=us-east-1 \

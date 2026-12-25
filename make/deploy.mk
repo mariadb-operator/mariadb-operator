@@ -125,11 +125,6 @@ RUSTFS_VERSION ?= "1.1.0"
 install-rustfs: helm cert-rustfs ## Install rustfs helm chart.
 	@RUSTFS_VERSION=$(RUSTFS_VERSION) HELM=$(HELM) KUBECTL=$(KUBECTL) ./hack/install_rustfs.sh
 
-.PHONY: install-minio
-install-minio: ## Deprecated: use install-rustfs instead.
-	@echo "install-minio is deprecated, use install-rustfs instead."
-	@$(MAKE) -s install-rustfs
-
 .PHONY: install-snapshotter
 install-snapshotter: ## Install external-snapshotter.
 	$(KUBECTL) create namespace external-snapshotter --dry-run=client -o yaml | $(KUBECTL) apply -f -
