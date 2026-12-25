@@ -73,24 +73,24 @@ spec:
   storage:
     s3:
       bucket: physicalbackups
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
 ```
 
 ## Storage types
 
 Multiple storage types are supported for storing physical backups, including:
-- **S3 compatible storage**: Store backups in a S3 compatible storage, such as [AWS S3](https://aws.amazon.com/s3/) or [Minio](https://github.com/minio/minio).
+- **S3 compatible storage**: Store backups in a S3 compatible storage, such as [AWS S3](https://aws.amazon.com/s3/) or [RustFS](https://rustfs.com).
 - **Azure Blob Storage**: Store backups in an [Azure Blob Storage](https://azure.microsoft.com/en-us/products/storage/blobs).
 - **Persistent Volume Claims (PVC)**: Use any of the [StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/) available in your Kubernetes cluster to create a `PersistentVolumeClaim` (PVC) for storing backups.
 - **Kubernetes Volumes**: Store backups in any of the [in-tree storage providers](https://kubernetes.io/docs/concepts/storage/volumes/#volume-types) supported by Kubernetes out of the box, such as NFS.
@@ -172,17 +172,17 @@ spec:
   storage:
     s3:
       bucket: physicalbackups
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
       ssec:
         customerKeySecretKeyRef:
@@ -269,17 +269,17 @@ spec:
     s3:
       bucket: physicalbackups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
     backupContentType: Physical
 ```
@@ -413,17 +413,17 @@ spec:
   storage:
     s3:
       bucket: physicalbackups
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
 ```
 
@@ -482,18 +482,18 @@ spec:
     s3:
       bucket: physicalbackups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       region:  us-east-1
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
   stagingStorage:
     persistentVolumeClaim:
@@ -518,17 +518,17 @@ spec:
     s3:
       bucket: physicalbackups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
     backupContentType: Physical
     stagingStorage:

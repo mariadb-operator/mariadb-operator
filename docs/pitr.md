@@ -34,7 +34,7 @@ Regarding supported MariaB topologies, at the moment, binary log archiving and p
 
 Full base backups and binary logs can be stored in the following object storage types:
 
-- **S3 compatible storage**: Such as [AWS S3](https://aws.amazon.com/s3/) or [Minio](https://github.com/minio/minio).
+- **S3 compatible storage**: Such as [AWS S3](https://aws.amazon.com/s3/) or [RustFS](https://rustfs.com).
 - **[Azure Blob Storage](https://azure.microsoft.com/en-us/products/storage/blobs)**.
 
 For additional details on configuring storage, please refer to the __[storage types](./physical_backup.md#storage-types)__ section in the physical backup documentation, same settings are applicable to the `PointInTimeRecovery` object.
@@ -61,18 +61,18 @@ spec:
     s3:
       bucket: physicalbackups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       region: us-east-1
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
 ```
 Refer to the [full base backup](#full-base-backup) section for additional details on how to configure the full base backup.
@@ -91,18 +91,18 @@ spec:
     s3:
       bucket: binlogs
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       region: us-east-1
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
   compression: gzip
   archiveTimeout: 1h
@@ -283,17 +283,17 @@ spec:
   storage:
     s3:
       bucket: binlogs
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
       ssec:
         customerKeySecretKeyRef:
@@ -695,18 +695,18 @@ spec:
     s3:
       bucket: binlogs
       prefix: mariadb-v2 # previously it was "mariadb"
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       region: us-east-1
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
 ```
 After updating the `PointInTimeRecovery` configuration, the error will be cleared in the next archival cycle, and a new archival operation will be attempted.

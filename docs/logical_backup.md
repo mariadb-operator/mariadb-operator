@@ -12,7 +12,7 @@
   - [Staging area](#staging-area)
   - [Important considerations and limitations](#important-considerations-and-limitations)
   - [Migrations using logical backups](#migrations-using-logical-backups)
-  - [Minio reference installation](#minio-reference-installation)
+  - [RustFS reference installation](#rustfs-reference-installation)
   - [Reference](#reference)
   - [Troubleshooting](#troubleshooting)
 <!-- /toc -->
@@ -28,11 +28,11 @@ Although logical backups are a great fit for data mobility and migrations, they 
 ## Storage types
 
 Currently, the following storage types are supported:
-- **[S3](../examples/manifests/backup_s3.yaml) compatible storage**: Store backups in a S3 compatible storage, such as [AWS S3](https://aws.amazon.com/s3/) or [Minio](https://github.com/minio/minio). 
+- **[S3](../examples/manifests/backup_s3.yaml) compatible storage**: Store backups in a S3 compatible storage, such as [AWS S3](https://aws.amazon.com/s3/) or [RustFS](https://rustfs.com). 
 - **[PVCs](../examples/manifests/backup.yaml)**: Use the available [StorageClasses](https://kubernetes.io/docs/concepts/storage/storage-classes/) in your Kubernetes cluster to provision a PVC dedicated to store the backup files.
 - **[Kubernetes volumes](../examples/manifests/backup_nfs.yaml)**: Use any of the [volume types](https://kubernetes.io/docs/concepts/storage/volumes/#volume-types) supported natively by Kubernetes.
 
-Our recommendation is to store the backups externally in a [S3](../examples/manifests/backup.yaml) compatible storage. [Minio](https://github.com/minio/minio) makes this incredibly easy, take a look at our [Minio reference installation](#minio-reference-installation) to quickly spin up an instance.
+Our recommendation is to store the backups externally in a [S3](../examples/manifests/backup.yaml) compatible storage. [RustFS](https://rustfs.com) makes this incredibly easy, take a look at our [RustFS reference installation](#rustfs-reference-installation) to quickly spin up an instance.
 
 ## `Backup` CR
 
@@ -68,21 +68,21 @@ spec:
     s3:
       bucket: backups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       region:  us-east-1
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: tls.crt
 ```
-By providing the authentication details and the TLS configuration via references to `Secret` keys, this example will store the backups in a local Minio instance.
+By providing the authentication details and the TLS configuration via references to `Secret` keys, this example will store the backups in a local RustFS instance.
 
 Alternatively you can use dynamic credentials from an EKS Service Account using EKS Pod Identity or IRSA:
 
@@ -200,18 +200,18 @@ spec:
     s3:
       bucket: backups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       region: us-east-1
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: tls.crt
       ssec:
         customerKeySecretKeyRef:
@@ -256,18 +256,18 @@ spec:
   s3:
     bucket: backups
     prefix: mariadb
-    endpoint: minio.minio.svc.cluster.local:9000
+    endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
     region:  us-east-1
     accessKeyIdSecretKeyRef:
-      name: minio
+      name: rustfs
       key: access-key-id
     secretAccessKeySecretKeyRef:
-      name: minio
+      name: rustfs
       key: secret-access-key
     tls:
       enabled: true
       caSecretKeyRef:
-        name: minio-ca
+        name: rustfs-ca
         key: tls.crt
 ```
 
@@ -324,17 +324,17 @@ spec:
     s3:
       bucket: backups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: tls.crt
     targetRecoveryTime: 2023-12-19T09:00:00Z
 ```
@@ -608,17 +608,17 @@ spec:
     s3:
       bucket: backups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: tls.crt
     targetRecoveryTime: 2024-08-26T12:24:34Z
 ```
@@ -667,18 +667,19 @@ spec:
       name: backup-standalone
 ```
 
-## Minio reference installation
+## RustFS reference installation
 
-The easiest way to get a S3 compatible storage is [Minio](https://github.com/minio/minio). You can install it by using their [helm chart](https://github.com/minio/minio/tree/master/helm/minio), or, if you are looking for a production-grade deployment, take a look at their [operator](https://github.com/minio/operator).
+The easiest way to get a S3 compatible storage is [RustFS](https://rustfs.com). You can install it by using their [helm chart](https://charts.rustfs.com/), or, if you are looking for a production-grade deployment, take a look at their [operator](https://operator.rustfs.com/).
 
-In our case, we have have [configured](../hack/config/minio.yaml) a Minio instance for [development](./development.md) purposes, you can easily install it by running:
+In our case, we have [configured](../hack/config/rustfs.yaml) a RustFS instance for [development](./development.md) purposes, you can easily install it by running:
 
 ```bash
 make cluster
-make install-minio
-make net # to access the console via a MetalLB LoadBalancer: https://minio-console:9001
+make install-rustfs
+make net # to access the console via a MetalLB LoadBalancer: https://rustfs:9001/rustfs/console/index.html
 ```
-As an alternative, you can also use [play.min.io](https://play.min.io/) using these [credentials](../examples/manifests/config/minio-secret.yaml).
+
+The installation provisions the buckets and the `mariadb-operator` user used by the examples with a Job (`hack/manifests/rustfs/provision.yaml`), since the RustFS chart does not declare them.
 
 ## Reference
 - [API reference](./api_reference.md)

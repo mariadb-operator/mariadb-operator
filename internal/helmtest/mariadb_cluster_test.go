@@ -336,13 +336,13 @@ func TestClusterHelmBackup(t *testing.T) {
 	maxRetention := "720h"
 	compression := "gzip"
 	bucket := "backups"
-	endpoint := "minio.minio.svc.cluster.local:9000"
+	endpoint := "rustfs-svc.rustfs.svc.cluster.local:9000"
 	region := "us-east-1"
 	prefix := "mariadb-cluster"
 	accessKeyIdSecretKeyRefKey := "access-key-id"
-	accessKeyIdSecretKeyRefName := "minio"
+	accessKeyIdSecretKeyRefName := "rustfs"
 	secretAccessKeySecretKeyRefKey := "secret-access-key"
-	secretAccessKeySecretKeyRefName := "minio"
+	secretAccessKeySecretKeyRefName := "rustfs"
 	cron := "0 0 * * *"
 
 	durationMaxRetention, _ := time.ParseDuration(maxRetention)
@@ -419,13 +419,13 @@ func TestClusterHelmPhysicalBackup(t *testing.T) {
 	maxRetention := "720h"
 	compression := "gzip"
 	bucket := "backups"
-	endpoint := "minio.minio.svc.cluster.local:9000"
+	endpoint := "rustfs-svc.rustfs.svc.cluster.local:9000"
 	region := "us-east-1"
 	prefix := "mariadb-cluster"
 	accessKeyIdSecretKeyRefKey := "access-key-id"
-	accessKeyIdSecretKeyRefName := "minio"
+	accessKeyIdSecretKeyRefName := "rustfs"
 	secretAccessKeySecretKeyRefKey := "secret-access-key"
-	secretAccessKeySecretKeyRefName := "minio"
+	secretAccessKeySecretKeyRefName := "rustfs"
 	cron := "0 0 * * *"
 
 	durationMaxRetention, _ := time.ParseDuration(maxRetention)

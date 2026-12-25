@@ -105,7 +105,7 @@ The root `Makefile` includes `make/*.mk`. Run `make help` (or bare `make`) to li
 | `make host-lease-release` / `cluster-init` / `run-in-cluster` / `test-int*-in-cluster` / `delete-in-cluster` / `cluster-info` | Running modes, see "Running modes" in `docs/development.md` |
 | `make net` | Local networking: MetalLB + `/etc/hosts` entries (host ↔ cluster connectivity) |
 | `make install` | CRDs + config + Prometheus CRDs + ServiceAccount + StorageClass + `docker-dev` |
-| `make install-minio` / `install-cert-manager` / `install-prometheus` / `install-azurite` / `install-csi-hostpath` | Optional per-feature dependencies |
+| `make install-rustfs` / `install-cert-manager` / `install-prometheus` / `install-azurite` / `install-csi-hostpath` | Optional per-feature dependencies |
 | `make crd-size` | Fail if generated CRDs exceed 900KB (K8s hard limit is 1MB) |
 | `make dump` | Dump cluster state (CRs, pods, events, logs) for debugging |
 | `make release` | Test release locally with goreleaser |
@@ -138,14 +138,14 @@ Rules:
 - **Never mix modes, and never touch a KIND cluster that is not yours**: other slot clusters (`slot-*`) and `mdb` may belong to other agents. In in-cluster mode, always use the slot kubeconfig printed by `make cluster-info` (`KUBECONFIG=/tmp/mariadb-operator/slot-<name>/kubeconfig kubectl ...`), never `~/.kube/config` or `kubectl config use-context`: its current context is shared by every checkout.
 - **A `GUARD:` error is not a bug: do not investigate it.** It means the target belongs to the other mode or another checkout holds the host lease. Do what the message says, or ask the user — never work around it (e.g. by deleting the lease).
 
-Feature-specific extras before testing those areas: `make install-minio` (S3 backups), `make install-azurite` (Azure backups), `make install-cert-manager` (TLS via cert-manager), `make install-prometheus` (metrics), `make install-csi-hostpath` (VolumeSnapshots).
+Feature-specific extras before testing those areas: `make install-rustfs` (S3 backups), `make install-azurite` (Azure backups), `make install-cert-manager` (TLS via cert-manager), `make install-prometheus` (metrics), `make install-csi-hostpath` (VolumeSnapshots).
 
 ### Development workflows
 
 - **Change API types** (`api/v1alpha1/`) → `make gen`, then commit the regenerated files (CI fails otherwise).
 - **Change code** → `make build` compiles; `make run` to exercise against KIND (`make run-in-cluster` in in-cluster mode).
 - **Lint** → `make lint`. Enabled linters (`.golangci.yml`, v2 config): bodyclose, errcheck, ginkgolinter, gocyclo (≤22), govet, ineffassign, lll (≤140), misspell, nestif (≤12), noctx, staticcheck, unused. Formatters: gofmt + goimports.
-- **Test** → `make test` for unit; `make test-int-basic` for a fast integration signal. In in-cluster mode, run the `-in-cluster` equivalents (see `docs/development.md`). In host mode they need a KIND cluster with `make install`, `make install-minio`, `make net` (and `make install-azurite` for Azure specs).
+- **Test** → `make test` for unit; `make test-int-basic` for a fast integration signal. In in-cluster mode, run the `-in-cluster` equivalents (see `docs/development.md`). In host mode they need a KIND cluster with `make install`, `make install-rustfs`, `make net` (and `make install-azurite` for Azure specs).
 
 ### Adding a new feature
 
@@ -298,7 +298,7 @@ Where to look when working on a specific feature:
 ## Testing
 
 - **Unit** (`make test`): Ginkgo/Gomega over `api/`, `pkg/`, `internal/helmtest/` (chart rendering via terratest), `internal/webhook/` (envtest).
-- **Integration** (`make test-int`): `internal/controller/*_test.go` against envtest, bootstrapped by `suite_test.go`. Ginkgo labels tier the suite: `basic` (PR smoke set), `multi-cluster` (separate target), `flaky`, `finalizer`. Requires a KIND cluster prepared with `make install`, `make install-minio`, `make net` (+ `make install-azurite` for Azure specs).
+- **Integration** (`make test-int`): `internal/controller/*_test.go` against envtest, bootstrapped by `suite_test.go`. Ginkgo labels tier the suite: `basic` (PR smoke set), `multi-cluster` (separate target), `flaky`, `finalizer`. Requires a KIND cluster prepared with `make install`, `make install-rustfs`, `make net` (+ `make install-azurite` for Azure specs).
 
 ### Local cluster connectivity
 
@@ -317,12 +317,12 @@ The pinned IPs, per-Pod LoadBalancer Services (`hack/manifests/metallb/`) and `/
 
 ### Local KIND troubleshooting
 
-The integration suite runs the operator **in-process** against the existing cluster: `suite_test.go` sets `UseExistingCluster: true` (it does not bring up its own control plane) and starts the manager with `k8sManager.Start` (`internal/controller/suite_test.go:103,365`). So `make cluster`, `make install`, `make install-minio` and `make net` must all be in place before `make test-int`. A focused single-spec run still takes several minutes (BeforeSuite boots the initial fixtures and each switchover/failover spec has a 300s `Eventually` window) — don't call it hung early.
+The integration suite runs the operator **in-process** against the existing cluster: `suite_test.go` sets `UseExistingCluster: true` (it does not bring up its own control plane) and starts the manager with `k8sManager.Start` (`internal/controller/suite_test.go:103,365`). So `make cluster`, `make install`, `make install-rustfs` and `make net` must all be in place before `make test-int`. A focused single-spec run still takes several minutes (BeforeSuite boots the initial fixtures and each switchover/failover spec has a 300s `Eventually` window) — don't call it hung early.
 
 Before each run, clear the three setup failures that masquerade as test regressions:
 
 - **A stray process holding `:8080` breaks BeforeSuite.** The in-process manager binds `:8080` (controller-runtime's default metrics address; the operator binary's `--metrics-addr` defaults to the same, `cmd/controller/main.go:118`). A leftover `make run`, `make webhook` or `cert-controller` — or another agent's task sharing the host — makes `k8sManager.Start` fail. Find it with `lsof -i:8080 -sTCP:LISTEN` and kill it before re-running.
-- **Interrupted runs leave orphan fixtures → `already exists` (409) on the next run.** `testCreateInitialData` (`internal/controller/suite_test.go:372`) seeds shared CRs and Secrets; a run killed mid-flight can leave a `MariaDB` (e.g. `mdb-test`) plus the Secrets it generated (`password`, SSEC, cert) behind, which the next run cannot re-create. Delete the leftover CR and Secrets, or delete and recreate the test namespace. Nuclear reset: `make cluster-delete && make cluster && make install && make install-minio && make net`.
+- **Interrupted runs leave orphan fixtures → `already exists` (409) on the next run.** `testCreateInitialData` (`internal/controller/suite_test.go:372`) seeds shared CRs and Secrets; a run killed mid-flight can leave a `MariaDB` (e.g. `mdb-test`) plus the Secrets it generated (`password`, SSEC, cert) behind, which the next run cannot re-create. Delete the leftover CR and Secrets, or delete and recreate the test namespace. Nuclear reset: `make cluster-delete && make cluster && make install && make install-rustfs && make net`.
 - **A missing operator SA token masquerades as a replication bug.** The in-process manager authenticates to the in-cluster agent over the token file at `MARIADB_OPERATOR_SA_PATH` (`make/dev.mk:3`, default `/tmp/mariadb-operator/token`). `make serviceaccount` (`hack/create_serviceaccount.sh`) creates it — it is part of `make install` but **not** a prerequisite of the `test-int*` targets. When it is missing or stale (e.g. after `make cluster`), every agent-client call fails at V(1) once a second, the 60s poll in `ensureReplicationConfiguredInPod` (`internal/controller/mariadb_controller_init.go:440`) burns its budget, and the replica-cluster spec dies with `context deadline exceeded` — nothing in the operator log points at the cause. Re-run `make serviceaccount` (it re-extracts the token from the current cluster's SA secret).
 
 Other environment failures that look like operator bugs:
@@ -330,7 +330,7 @@ Other environment failures that look like operator bugs:
 | Symptom | Cause | Fix |
 |---|---|---|
 | `lookup <pod>.<service>.default.svc.cluster.local ... no such host` | `/etc/hosts` lost the `make net` entries (e.g. after the host or dev container restarted) | `make host` |
-| Backup Job fails with `The specified bucket does not exist` | MinIO installed before the bucket was added to `hack/config/minio.yaml` | `make install-minio` |
+| Backup Job fails with `The specified bucket does not exist` | RustFS installed before the bucket was added to `hack/manifests/rustfs/provision.yaml` | `make install-rustfs` |
 | Azure (ABS) specs time out | Azurite not installed | `make install-azurite` |
 | `helmtest` fails with missing chart dependencies | Chart CRDs not generated | `make helm-crds` before `make test` |
 | envtest fails to start (`etcd`/`kube-apiserver` not found) | Tests run with bare `go test` | Use `make test` / `make test-int`, which set up envtest |

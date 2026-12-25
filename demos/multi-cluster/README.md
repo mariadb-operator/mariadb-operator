@@ -3,7 +3,7 @@
 This demo sets up three kind clusters running a multi-cluster MariaDB replication topology behind an Envoy Gateway load balancer:
 
 - `eu-south` — the primary cluster.
-- `eu-central` — bootstraps from a physical backup stored in MinIO and joins as a replica.
+- `eu-central` — bootstraps from a physical backup stored in RustFS and joins as a replica.
 - `envoy` — runs Envoy Gateway, which load balances client traffic (`app.mariadb.com`) towards the active region and is updated to perform the cutover during a regional failover.
 
 ## Architecture
@@ -36,7 +36,7 @@ This runs the following targets in order:
 | `make coredns` | Patch CoreDNS with cross-cluster DNS entries and restart it |
 | `make operator` | Deploy the mariadb-operator via OCI Helm charts in both regions |
 | `make metallb` | Install MetalLB in all clusters |
-| `make minio` | Install MinIO in `eu-south` |
+| `make rustfs` | Install RustFS in `eu-south` |
 | `make envoy-gateway` | Install Envoy Gateway in the `envoy` cluster |
 
 Each target can also be run individually. Per-cluster variants are available as `<target>-eu-south`, `<target>-eu-central` and `<target>-envoy`.
@@ -45,7 +45,7 @@ Each target can also be run individually. Per-cluster variants are available as 
 
 ### 1. Deploy the primary in eu-south
 
-Deploy the primary MariaDB instance and schedule physical backups to MinIO:
+Deploy the primary MariaDB instance and schedule physical backups to RustFS:
 
 ```bash
 kubectx kind-eu-south
@@ -55,7 +55,7 @@ kubectl apply -f manifests/eu-south-backup.yaml
 
 ### 2. Deploy the replica in eu-central
 
-Deploy the replica MariaDB instance, which bootstraps from the latest backup in MinIO and joins the replication topology:
+Deploy the replica MariaDB instance, which bootstraps from the latest backup in RustFS and joins the replication topology:
 
 ```bash
 kubectx kind-eu-central
@@ -120,7 +120,7 @@ CoreDNS is patched in both clusters with the following entries:
 | `app.mariadb.com` | `172.18.1.100` |
 | `mariadb-eu-south.mariadb.com` | `172.18.1.10` |
 | `mariadb-eu-central.mariadb.com` | `172.18.1.15` |
-| `minio.mariadb.com` | `172.18.0.200` |
+| `rustfs.mariadb.com` | `172.18.0.200` |
 
 ## Cleanup
 

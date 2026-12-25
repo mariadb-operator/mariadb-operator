@@ -28,7 +28,7 @@ const (
 	// testSemiSyncWriteBudget is the time budget for a binlogged write in the primary. It sits well above the
 	// sub-second round trip of a healthy acknowledgement and well below testSemiSyncAckTimeout.
 	testSemiSyncWriteBudget = 15 * time.Second
-	// testSemiSyncBucket is provisioned by 'make install-minio', see 'hack/config/minio.yaml'.
+	// testSemiSyncBucket is provisioned by 'make install-rustfs', see 'hack/manifests/rustfs/provision.yaml'.
 	testSemiSyncBucket = "test-semi-sync"
 	// testSemiSyncRootPassword and testSemiSyncRootPasswordRotated back the root password rotation spec. This Describe
 	// owns its root password Secret instead of sharing the suite-wide one, so that rotating it does not change the root

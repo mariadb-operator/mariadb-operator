@@ -1,27 +1,32 @@
 apiVersion: helm.toolkit.fluxcd.io/v2beta1
 kind: HelmRelease
 metadata:
-  name: minio
+  name: rustfs
 spec:
   chart:
     spec:
-      chart: minio
+      chart: rustfs
       sourceRef:
         kind: HelmRepository
-        name: minio
-      version: "5.2.0"
+        name: rustfs
+      version: "1.1.0"
   interval: 1h0m0s
   values:
-    minioAPIPort: "9000"
-    minioConsolePort: "9001"
+    mode:
+      standalone:
+        enabled: true
+      distributed:
+        enabled: false
 
-    mode: standalone
+    secret:
+      rustfs:
+        access_key: rustfs
+        secret_key: Rustfs11!
 
-    rootUser: root
-    rootPassword: Minio11!
-
-    persistence:
-      size: 5Gi
+    storageclass:
+      name: standard-resize
+      dataStorageSize: 5Gi
+      logStorageSize: 1Gi
 
     resources:
       requests:
@@ -29,21 +34,14 @@ spec:
 
     tls:
       enabled: true
-      certSecret: minio-tls
-      publicCrt: tls.crt
-      privateKey: tls.key
+      existingSecret: rustfs-tls
 
-    users:
-      - accessKey: console
-        secretKey: Minio11!
-        policy: consoleAdmin
-      - accessKey: mariadb-operator
-        secretKey: Minio11!
-        policy: readwrite
+    ingress:
+      enabled: false
 
-    buckets:
-      - name: backups
-        policy: none
-        purge: false
-        versioning: false
-        objectlocking: false
+    service:
+      type: ClusterIP
+      endpoint:
+        port: 9000
+      console:
+        port: 9001

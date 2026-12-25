@@ -6,8 +6,8 @@ resources:
   - mariadb-namespace.yaml
   - mariadb-sealedsecret.yaml
   - mariadb.yaml
-  - minio-ca-secret.yaml
-  - minio-sealedsecret.yaml
+  - rustfs-ca-secret.yaml
+  - rustfs-sealedsecret.yaml
   - photoprism-database.yaml
   - photoprism-grant.yaml
   - photoprism-sealedsecret.yaml

@@ -13,17 +13,17 @@ spec:
     s3:
       bucket: multi-cluster
       prefix: eu-south
-      endpoint: minio.mariadb.com:9000
+      endpoint: rustfs.mariadb.com:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
     backupContentType: Physical
   replication:
