@@ -240,7 +240,7 @@ func TestClusterHelmUser(t *testing.T) {
 	Expect(user.Spec.MariaDBRef.WaitForIt).To(Equal(waitForit))
 	Expect(*user.Spec.CleanupPolicy).To(Equal(v1alpha1.CleanupPolicy(cleanupPolicy)))
 	Expect(user.Spec.Host).To(Equal(host))
-	Expect(user.Spec.MaxUserConnections).To(Equal(int32(maxUserConnections)))
+	Expect(user.Spec.MaxUserConnections).To(HaveValue(Equal(int32(maxUserConnections))))
 	Expect(user.Spec.Name).To(Equal(name))
 	Expect(user.Spec.PasswordSecretKeyRef.Key).To(Equal(passwordSecretKeyRefKey))
 	Expect(user.Spec.PasswordSecretKeyRef.Name).To(Equal(passwordSecretKeyRefName))

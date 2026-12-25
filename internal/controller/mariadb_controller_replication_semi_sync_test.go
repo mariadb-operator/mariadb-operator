@@ -157,7 +157,7 @@ var _ = Describe("MariaDB replication semi-sync", Ordered, func() {
 					WaitForIt: true,
 				},
 				PasswordSecretKeyRef: &testPasswordSecretRef,
-				MaxUserConnections:   20,
+				MaxUserConnections:   ptr.To(int32(20)),
 			},
 		}
 		grant := mariadbv1alpha1.Grant{

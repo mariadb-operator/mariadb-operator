@@ -80,10 +80,10 @@ type UserSpec struct {
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Require *TLSRequirements `json:"require,omitempty"`
 	// MaxUserConnections defines the maximum number of simultaneous connections that the User can establish.
+	// If not provided, the limit is left unset and the server's own 'max_user_connections' setting applies.
 	// +optional
-	// +kubebuilder:default=10
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:number"}
-	MaxUserConnections int32 `json:"maxUserConnections,omitempty"`
+	MaxUserConnections *int32 `json:"maxUserConnections,omitempty"`
 	// Name overrides the default name provided by metadata.name.
 	// +optional
 	// +kubebuilder:validation:MaxLength=80
