@@ -1,4 +1,4 @@
-module github.com/mariadb-operator/mariadb-operator/v26
+module github.com/mariadb-operator/mariadb-operator/v27
 
 go 1.27.4
 

@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/router"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/router"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 )
 
 // StandaloneProbe checks that the local mariadbd instance is able to serve queries.

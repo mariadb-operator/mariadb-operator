@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	ds "github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
+	ds "github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
 )
 
 type GenericClient[T any] struct {

@@ -6,12 +6,12 @@ import (
 	"fmt"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/version"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/version"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )

@@ -30,8 +30,8 @@ package v1alpha1
 
 import (
 	metav1 "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/galera/recovery"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/galera/recovery"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1"

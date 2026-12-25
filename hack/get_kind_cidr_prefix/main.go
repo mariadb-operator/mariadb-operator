@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/docker"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/docker"
 )
 
 func main() {
