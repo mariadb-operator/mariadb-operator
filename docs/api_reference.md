@@ -2881,6 +2881,7 @@ _Appears in:_
 | `sessionTokenSecretKeyRef` _[SecretKeySelector](#secretkeyselector)_ | SessionTokenSecretKeyRef is a reference to a Secret key containing the S3 session token. |  | Optional: \{\} <br /> |
 | `tls` _[TLSConfig](#tlsconfig)_ | TLS provides the configuration required to establish TLS connections with S3. |  | Optional: \{\} <br /> |
 | `ssec` _[SSECConfig](#ssecconfig)_ | SSEC is a reference to a Secret containing the SSE-C (Server-Side Encryption with Customer-Provided Keys) key.<br />The secret must contain a 32-byte key (256 bits) in the specified key.<br />This enables server-side encryption where you provide and manage the encryption key. |  | Optional: \{\} <br /> |
+| `sse` _[SSEConfig](#sseconfig)_ | SSE requests S3 managed server-side encryption (SSE-S3 or SSE-KMS) when uploading objects.<br />It cannot be combined with SSEC. |  | Optional: \{\} <br /> |
 
 
 #### SQLTemplate
@@ -2917,6 +2918,41 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `customerKeySecretKeyRef` _[SecretKeySelector](#secretkeyselector)_ | CustomerKeySecretKeyRef is a reference to a Secret key containing the SSE-C customer-provided encryption key.<br />The key must be a 32-byte (256-bit) key encoded in base64. |  | Required: \{\} <br /> |
+
+
+#### SSEConfig
+
+
+
+SSEConfig defines the configuration for S3 managed server-side encryption.
+
+
+
+_Appears in:_
+- [S3](#s3)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `type` _[SSEType](#ssetype)_ | Type is the server-side encryption to request: AES256 (SSE-S3) or aws:kms (SSE-KMS). |  | Enum: [AES256 aws:kms] <br />Required: \{\} <br /> |
+| `kmsKeyId` _string_ | KMSKeyID is the KMS key to use with aws:kms, as a key ID, key ARN, alias name or alias ARN.<br />When not set, S3 uses the AWS managed key (aws/s3). |  | Optional: \{\} <br /> |
+
+
+#### SSEType
+
+_Underlying type:_ _string_
+
+SSEType is the type of S3 managed server-side encryption.
+
+_Validation:_
+- Enum: [AES256 aws:kms]
+
+_Appears in:_
+- [SSEConfig](#sseconfig)
+
+| Field | Description |
+| --- | --- |
+| `AES256` | SSETypeS3 uses SSE-S3 (Server-Side Encryption with Amazon S3 managed keys).<br /> |
+| `aws:kms` | SSETypeKMS uses SSE-KMS (Server-Side Encryption with AWS KMS keys).<br /> |
 
 
 #### SST

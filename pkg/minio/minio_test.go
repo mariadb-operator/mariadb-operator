@@ -9,6 +9,7 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/minio/minio-go/v7/pkg/encrypt"
 )
 
 func TestPrefixedFile(t *testing.T) {
@@ -454,6 +455,83 @@ func TestS3GetSSEC(t *testing.T) {
 				if sse == nil {
 					t.Error("expected non-nil SSE-C, got nil")
 				}
+			}
+		})
+	}
+}
+
+func TestS3PutObjectOptionsSSE(t *testing.T) {
+	ssecKey := base64.StdEncoding.EncodeToString(make([]byte, 32))
+
+	tests := []struct {
+		name     string
+		opts     MinioOpts
+		wantType encrypt.Type
+		wantErr  bool
+	}{
+		{
+			name: "no encryption",
+		},
+		{
+			name:     "SSE-S3",
+			opts:     MinioOpts{SSEType: "AES256"},
+			wantType: encrypt.S3,
+		},
+		{
+			name:     "SSE-KMS with AWS managed key",
+			opts:     MinioOpts{SSEType: "aws:kms"},
+			wantType: encrypt.KMS,
+		},
+		{
+			name:     "SSE-KMS with key alias",
+			opts:     MinioOpts{SSEType: "aws:kms", SSEKMSKeyID: "alias/mariadb-backups"},
+			wantType: encrypt.KMS,
+		},
+		{
+			name:     "SSE-C",
+			opts:     MinioOpts{SSECCustomerKey: ssecKey},
+			wantType: encrypt.SSEC,
+		},
+		{
+			name:    "unsupported type",
+			opts:    MinioOpts{SSEType: "foo"},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &Client{MinioOpts: tt.opts}
+			putOpts, err := c.putObjectOptions()
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantType == "" {
+				if putOpts.ServerSideEncryption != nil {
+					t.Fatalf("expected no encryption, got %s", putOpts.ServerSideEncryption.Type())
+				}
+				return
+			}
+			if putOpts.ServerSideEncryption == nil {
+				t.Fatalf("expected %s encryption, got none", tt.wantType)
+			}
+			if got := putOpts.ServerSideEncryption.Type(); got != tt.wantType {
+				t.Fatalf("expected %s encryption, got %s", tt.wantType, got)
+			}
+
+			// S3 rejects SSE-S3 and SSE-KMS headers on reads
+			getOpts, err := c.getObjectOptions()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantType != encrypt.SSEC && getOpts.ServerSideEncryption != nil {
+				t.Fatalf("expected no encryption on reads, got %s", getOpts.ServerSideEncryption.Type())
 			}
 		})
 	}

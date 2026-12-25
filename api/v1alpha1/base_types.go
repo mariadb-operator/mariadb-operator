@@ -694,6 +694,7 @@ type AzureBlob struct {
 	TLS *TLSConfig `json:"tls,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!(has(self.sse) && has(self.ssec))",message="sse and ssec cannot be used together"
 type S3 struct {
 	// Bucket is the name Name of the bucket to store backups.
 	// +kubebuilder:validation:Required
@@ -733,6 +734,36 @@ type S3 struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	SSEC *SSECConfig `json:"ssec,omitempty"`
+	// SSE requests S3 managed server-side encryption (SSE-S3 or SSE-KMS) when uploading objects.
+	// It cannot be combined with SSEC.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	SSE *SSEConfig `json:"sse,omitempty"`
+}
+
+// SSEType is the type of S3 managed server-side encryption.
+// +kubebuilder:validation:Enum=AES256;"aws:kms"
+type SSEType string
+
+const (
+	// SSETypeS3 uses SSE-S3 (Server-Side Encryption with Amazon S3 managed keys).
+	SSETypeS3 SSEType = "AES256"
+	// SSETypeKMS uses SSE-KMS (Server-Side Encryption with AWS KMS keys).
+	SSETypeKMS SSEType = "aws:kms"
+)
+
+// SSEConfig defines the configuration for S3 managed server-side encryption.
+// +kubebuilder:validation:XValidation:rule="!has(self.kmsKeyId) || self.type == 'aws:kms'",message="kmsKeyId is only supported with type aws:kms"
+type SSEConfig struct {
+	// Type is the server-side encryption to request: AES256 (SSE-S3) or aws:kms (SSE-KMS).
+	// +kubebuilder:validation:Required
+	// +operator-sdk:csv:customresourcedefinitions:type=spec
+	Type SSEType `json:"type"`
+	// KMSKeyID is the KMS key to use with aws:kms, as a key ID, key ARN, alias name or alias ARN.
+	// When not set, S3 uses the AWS managed key (aws/s3).
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec
+	KMSKeyID string `json:"kmsKeyId,omitempty"`
 }
 
 // SSECConfig defines the configuration for SSE-C (Server-Side Encryption with Customer-Provided Keys).

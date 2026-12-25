@@ -53,6 +53,8 @@ type BackupOpts struct {
 	S3TLS        bool
 	S3CACertPath string
 	S3Prefix     string
+	S3SSEType    string
+	S3SSEKMSKey  string
 
 	ABS              bool
 	ABSContainerName string
@@ -155,6 +157,13 @@ func WithABSTLS(tls bool) BackupOpt {
 func WithABSCACertPath(caCertPath string) BackupOpt {
 	return func(bo *BackupOpts) {
 		bo.ABSCACertPath = caCertPath
+	}
+}
+
+func WithS3SSE(sseType, kmsKeyID string) BackupOpt {
+	return func(bo *BackupOpts) {
+		bo.S3SSEType = sseType
+		bo.S3SSEKMSKey = kmsKeyID
 	}
 }
 
@@ -845,6 +854,18 @@ func (b *BackupCommand) s3Args() []string {
 			"--s3-prefix",
 			b.S3Prefix,
 		)
+	}
+	if b.S3SSEType != "" {
+		args = append(args,
+			"--s3-sse",
+			b.S3SSEType,
+		)
+		if b.S3SSEKMSKey != "" {
+			args = append(args,
+				"--s3-sse-kms-key-id",
+				b.S3SSEKMSKey,
+			)
+		}
 	}
 	return args
 }
