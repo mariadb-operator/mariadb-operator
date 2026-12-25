@@ -183,6 +183,10 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			reconcile: r.reconcileSync,
 		},
 		{
+			name:      "Parameters",
+			reconcile: r.reconcileParameters,
+		},
+		{
 			name:      "Primary Server",
 			reconcile: r.ensurePrimaryServer,
 		},
@@ -1139,6 +1143,17 @@ func (r *MaxScaleReconciler) reconcileSyncInPod(ctx context.Context, mxs *mariad
 	log.FromContext(ctx).Info("Setting up config sync in MaxScale Pod", "pod", podName)
 
 	return false, mxsApi.patchMaxScaleConfigSync(ctx)
+}
+
+func (r *MaxScaleReconciler) reconcileParameters(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
+	if req.client == nil || len(req.mxs.Spec.Config.Params) == 0 {
+		return ctrl.Result{}, nil
+	}
+	mxsApi := newMaxScaleAPI(req.mxs, req.client, r.RefResolver)
+	if err := mxsApi.reconcileRuntimeParameters(ctx); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error reconciling MaxScale parameters: %v", err)
+	}
+	return ctrl.Result{}, nil
 }
 
 func (r *MaxScaleReconciler) ensurePrimaryServer(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -90,6 +91,82 @@ func (m *MaxScaleClient) Patch(ctx context.Context, attributes *MaxScaleAttribut
 		return err
 	}
 	return handleResponse(res, nil)
+}
+
+type maxScaleParametersAttributes struct {
+	Parameters MapParams `json:"parameters"`
+}
+
+type maxScaleRawParametersAttributes struct {
+	Parameters map[string]json.RawMessage `json:"parameters"`
+}
+
+type moduleParameter struct {
+	Name       string `json:"name"`
+	Modifiable bool   `json:"modifiable"`
+}
+
+type moduleAttributes struct {
+	Parameters []moduleParameter `json:"parameters"`
+}
+
+func (m *MaxScaleClient) GetParameters(ctx context.Context) (map[string]json.RawMessage, error) {
+	res, err := m.client.Get(ctx, "maxscale", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	var object Object[maxScaleRawParametersAttributes]
+	if err := handleResponse(res, &object); err != nil {
+		return nil, err
+	}
+	return object.Data.Attributes.Parameters, nil
+}
+
+func (m *MaxScaleClient) RuntimeParameters(ctx context.Context) (map[string]bool, error) {
+	res, err := m.client.Get(ctx, "maxscale/modules/maxscale", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	var object Object[moduleAttributes]
+	if err := handleResponse(res, &object); err != nil {
+		return nil, err
+	}
+	modifiable := make(map[string]bool, len(object.Data.Attributes.Parameters))
+	for _, p := range object.Data.Attributes.Parameters {
+		if p.Modifiable {
+			modifiable[p.Name] = true
+		}
+	}
+	return modifiable, nil
+}
+
+func (m *MaxScaleClient) PatchParameters(ctx context.Context, params map[string]string) error {
+	object := &Object[maxScaleParametersAttributes]{
+		Data: Data[maxScaleParametersAttributes]{
+			Type:       ObjectTypeMaxScale,
+			Attributes: maxScaleParametersAttributes{Parameters: NewMapParams(params)},
+		},
+	}
+	res, err := m.client.Patch(ctx, "maxscale", object, nil, nil)
+	if err != nil {
+		return err
+	}
+	return handleResponse(res, nil)
+}
+
+func ChangedParameters(desired map[string]string, current map[string]json.RawMessage) (map[string]string, error) {
+	changed := make(map[string]string)
+	for name, value := range desired {
+		want, err := json.Marshal(Param(value))
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling parameter %q: %v", name, err)
+		}
+		if got, ok := current[name]; ok && bytes.Equal(bytes.TrimSpace(got), want) {
+			continue
+		}
+		changed[name] = value
+	}
+	return changed, nil
 }
 
 func (m *MaxScaleClient) CallModule(ctx context.Context, module, operation string, args ...string) error {
