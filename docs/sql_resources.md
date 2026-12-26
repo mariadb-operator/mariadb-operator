@@ -40,6 +40,15 @@ In the example above, a user named `bob` identified by the password available in
 
 Refer to the [reference section](#reference) for more detailed information about every field.
 
+#### Maximum connections
+
+The `maxUserConnections` field limits the number of simultaneous connections that the user can establish:
+- If not provided, the operator does not set any limit, so new users rely on the [`max_user_connections`](https://mariadb.com/kb/en/server-system-variables/#max_user_connections) setting of the server.
+- If set to `0`, the operator explicitly clears the limit of the user, which also makes it rely on the server setting.
+- If set to any other value, that value is used as the limit.
+
+Removing `maxUserConnections` from an existing `User` does not reset the limit already configured in the database. To make an existing user rely on the server setting, set `maxUserConnections: 0` instead. This also applies to `User` resources created by previous versions of the operator without specifying this field, as they were persisted with a default value of `10`, which is preserved when upgrading.
+
 #### Custom name
 
 By default, the CR name is used to create the user in the database, but you can specify a different one providing the `name` field under spec:

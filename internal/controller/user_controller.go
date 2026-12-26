@@ -129,7 +129,9 @@ func (wr *wrappedUserReconciler) Reconcile(ctx context.Context, mdbClient *sqlCl
 		createUserOpts = append(createUserOpts, sqlClient.WithTLSRequirements(wr.user.Spec.Require))
 	}
 
-	createUserOpts = append(createUserOpts, sqlClient.WithMaxUserConnections(wr.user.Spec.MaxUserConnections))
+	if wr.user.Spec.MaxUserConnections != nil {
+		createUserOpts = append(createUserOpts, sqlClient.WithMaxUserConnections(*wr.user.Spec.MaxUserConnections))
+	}
 
 	username := wr.user.UsernameOrDefault()
 	hostname := wr.user.HostnameOrDefault()

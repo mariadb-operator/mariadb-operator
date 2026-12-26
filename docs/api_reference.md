@@ -3529,7 +3529,7 @@ _Appears in:_
 | `passwordHashSecretKeyRef` _[SecretKeySelector](#secretkeyselector)_ | PasswordHashSecretKeyRef is a reference to the password hash to be used by the User.<br />If the referred Secret is labeled with "k8s.mariadb.com/watch", updates may be performed to the Secret in order to update the password hash. |  | Optional: \{\} <br /> |
 | `passwordPlugin` _[PasswordPlugin](#passwordplugin)_ | PasswordPlugin is a reference to the password plugin and arguments to be used by the User. |  | Optional: \{\} <br /> |
 | `require` _[TLSRequirements](#tlsrequirements)_ | Require specifies TLS requirements for the user to connect. See: https://mariadb.com/kb/en/securing-connections-for-client-and-server/#requiring-tls. |  | Optional: \{\} <br /> |
-| `maxUserConnections` _integer_ | MaxUserConnections defines the maximum number of simultaneous connections that the User can establish. | 10 | Optional: \{\} <br /> |
+| `maxUserConnections` _integer_ | MaxUserConnections defines the maximum number of simultaneous connections that the User can establish.<br />If not provided, the limit is left unset and the server's own 'max_user_connections' setting applies. |  | Optional: \{\} <br /> |
 | `name` _string_ | Name overrides the default name provided by metadata.name. |  | MaxLength: 80 <br />Optional: \{\} <br /> |
 | `host` _string_ | Host related to the User. |  | MaxLength: 255 <br />Optional: \{\} <br /> |
 

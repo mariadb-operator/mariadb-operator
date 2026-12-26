@@ -96,6 +96,50 @@ func TestUserCleanupPolicy(t *testing.T) {
 	}
 }
 
+func TestUserMaxUserConnections(t *testing.T) {
+	builder := newDefaultTestBuilder(t)
+	key := types.NamespacedName{
+		Name: "user",
+	}
+	tests := []struct {
+		name                   string
+		opts                   UserOpts
+		wantMaxUserConnections *int32
+	}{
+		{
+			name:                   "unset",
+			opts:                   UserOpts{},
+			wantMaxUserConnections: nil,
+		},
+		{
+			name: "explicit zero",
+			opts: UserOpts{
+				MaxUserConnections: ptr.To(int32(0)),
+			},
+			wantMaxUserConnections: ptr.To(int32(0)),
+		},
+		{
+			name: "explicit limit",
+			opts: UserOpts{
+				MaxUserConnections: ptr.To(int32(20)),
+			},
+			wantMaxUserConnections: ptr.To(int32(20)),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user, err := builder.BuildUser(key, &mariadbv1alpha1.MariaDB{}, tt.opts)
+			if err != nil {
+				t.Fatalf("unexpected error building User: %v", err)
+			}
+			if !ptr.Equal(user.Spec.MaxUserConnections, tt.wantMaxUserConnections) {
+				t.Errorf("unexpected maxUserConnections: got: %v, want: %v",
+					ptr.Deref(user.Spec.MaxUserConnections, -1), ptr.Deref(tt.wantMaxUserConnections, -1))
+			}
+		})
+	}
+}
+
 func TestGrantMeta(t *testing.T) {
 	builder := newDefaultTestBuilder(t)
 	key := types.NamespacedName{
