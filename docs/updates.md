@@ -159,7 +159,7 @@ kind: MariaDB
 metadata:
   name: mariadb
 spec:
-  image: mariadb:12.3.4
+  image: mariadb:13.1.2
   updateStrategy:
     mariadbAutoUpgradeEnabled: true
 ```

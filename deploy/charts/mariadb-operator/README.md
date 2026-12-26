@@ -62,14 +62,14 @@ Refer to the [helm documentation](https://github.com/mariadb-operator/mariadb-op
 | certController.tolerations | list | `[]` | Tolerations to add to cert-controller container |
 | certController.topologySpreadConstraints | list | `[]` | topologySpreadConstraints to add to cert-controller container |
 | clusterName | string | `"cluster.local"` | Cluster DNS name |
-| config | object | `{"exporterImage":{"repository":"prom/mysqld-exporter","tag":"v0.21.0"},"exporterMaxscaleImage":{"repository":"mariadb/maxscale-prometheus-exporter-ubi","tag":"0.0.5"},"galeraLibPath":"/usr/lib/galera/libgalera_smm.so","mariadbDefaultVersion":"12.3","mariadbImage":{"repository":"mariadb","tag":"12.3.4"},"mariadbImageName":"mariadb","maxscaleImage":{"repository":"mariadb/maxscale","tag":"23.08.13-2"}}` | Operator configuration |
+| config | object | `{"exporterImage":{"repository":"prom/mysqld-exporter","tag":"v0.21.0"},"exporterMaxscaleImage":{"repository":"mariadb/maxscale-prometheus-exporter-ubi","tag":"1.2.4"},"galeraLibPath":"/usr/lib/galera/libgalera_smm.so","mariadbDefaultVersion":"13.1","mariadbImage":{"repository":"mariadb","tag":"13.1.2"},"mariadbImageName":"mariadb","maxscaleImage":{"repository":"mariadb/maxscale","tag":"24.02.9-2"}}` | Operator configuration |
 | config.exporterImage | object | `{"repository":"prom/mysqld-exporter","tag":"v0.21.0"}` | Default MariaDB exporter image |
-| config.exporterMaxscaleImage | object | `{"repository":"mariadb/maxscale-prometheus-exporter-ubi","tag":"0.0.5"}` | Default MaxScale exporter image |
+| config.exporterMaxscaleImage | object | `{"repository":"mariadb/maxscale-prometheus-exporter-ubi","tag":"1.2.4"}` | Default MaxScale exporter image |
 | config.galeraLibPath | string | `"/usr/lib/galera/libgalera_smm.so"` | Galera library path to be used with MariaDB Galera |
-| config.mariadbDefaultVersion | string | `"12.3"` | Default MariaDB version to be used when unable to infer it via image tag |
-| config.mariadbImage | object | `{"repository":"mariadb","tag":"12.3.4"}` | Default MariaDB image |
+| config.mariadbDefaultVersion | string | `"13.1"` | Default MariaDB version to be used when unable to infer it via image tag |
+| config.mariadbImage | object | `{"repository":"mariadb","tag":"13.1.2"}` | Default MariaDB image |
 | config.mariadbImageName | string | `"mariadb"` | Default MariaDB image name |
-| config.maxscaleImage | object | `{"repository":"mariadb/maxscale","tag":"23.08.13-2"}` | Default MaxScale image |
+| config.maxscaleImage | object | `{"repository":"mariadb/maxscale","tag":"24.02.9-2"}` | Default MaxScale image |
 | crds | object | `{"enabled":false}` | CRDs |
 | crds.enabled | bool | `false` | Whether the helm chart should create and update the CRDs. It is false by default, which implies that the CRDs must be managed independently with the mariadb-operator-crds helm chart. **WARNING** This should only be set to true during the initial deployment. If this chart manages the CRDs and is later uninstalled, all MariaDB instances will be DELETED. |
 | currentNamespaceOnly | bool | `false` | Whether the operator should watch CRDs only in its own namespace or not. |
