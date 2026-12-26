@@ -89,6 +89,9 @@ const (
 	// ReasonBinlogTimelineInvalid indicates that an error has occurred when validating the binlog timeline to be used for point-in-time recovery.
 	ReasonBinlogTimelineInvalid = "BinlogTimelineInvalid"
 
+	// ReasonBinlogReplayError indicates that an error has occurred when replaying binary logs for point-in-time recovery.
+	ReasonBinlogReplayError = "BinlogReplayError"
+
 	// ReasonMariaDBRootPasswordChanged indicates that a root password change was completed after an update to the rootPasswordSecretKeyRef.
 	ReasonMariaDBRootPasswordChanged = "MariaDBRootPasswordChanged"
 
