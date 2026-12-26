@@ -27,7 +27,10 @@ ${HELM} upgrade --install \
   --set service.annotations."metallb\.universe\.tf/loadBalancerIPs"=${CIDR_PREFIX}.0.200 \
   rustfs rustfs/rustfs
 
-${KUBECTL:-kubectl} wait --for=condition=available deployment/rustfs -n rustfs --timeout=300s
+${KUBECTL:-kubectl} wait -n rustfs \
+  --for=condition=ready pod \
+  --selector=app.kubernetes.io/name=rustfs \
+  --timeout=300s
 
 # The provisioning Job mounts the CA that cert-rustfs generated in the default
 # namespace; copy it next to the RustFS release.
