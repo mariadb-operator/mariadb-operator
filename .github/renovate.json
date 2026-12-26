@@ -213,6 +213,14 @@
         "major"
       ],
       "automerge": false
+    },
+    {
+      "description": "Dev S3 storage: the RustFS Helm chart (RUSTFS_VERSION in make/deploy.mk) and the rc client used by the provisioning Job",
+      "groupName": "rustfs",
+      "matchDepNames": [
+        "rustfs",
+        "rustfs/rc"
+      ]
     }
   ]
 }
