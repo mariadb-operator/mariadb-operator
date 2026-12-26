@@ -652,3 +652,76 @@ func TestCertControllerHelmStrategy(t *testing.T) {
 	Expect(deployment.Spec.Strategy.RollingUpdate.MaxSurge.String()).To(Equal("25%"))
 	Expect(deployment.Spec.Strategy.RollingUpdate.MaxUnavailable.String()).To(Equal("25%"))
 }
+
+func TestWebhookHelmServiceAccount(t *testing.T) {
+	RegisterTestingT(t)
+	testCtx := t.Context()
+	opts := &helm.Options{
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+
+	saData := helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/serviceaccount.yaml"})
+	var sa corev1.ServiceAccount
+	helm.UnmarshalK8SYaml(t, saData, &sa)
+	Expect(sa.Name).To(Equal("mariadb-operator-webhook"))
+
+	deploymentData := helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/deployment.yaml"})
+	var deployment appsv1.Deployment
+	helm.UnmarshalK8SYaml(t, deploymentData, &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal(sa.Name))
+
+	opts = &helm.Options{
+		SetValues: map[string]string{
+			"webhook.serviceAccount.name": "custom-webhook-sa",
+		},
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+	saData = helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/serviceaccount.yaml"})
+	sa = corev1.ServiceAccount{}
+	helm.UnmarshalK8SYaml(t, saData, &sa)
+	Expect(sa.Name).To(Equal("custom-webhook-sa"))
+
+	// When disabled, no ServiceAccount is rendered and the Deployment uses the provided one.
+	opts = &helm.Options{
+		SetValues: map[string]string{
+			"webhook.serviceAccount.enabled": `false`,
+			"webhook.serviceAccount.name":    "existing-webhook-sa",
+		},
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+	testOperatorHelmTemplates(t, testCtx, opts, nil, []string{"templates/webhook/serviceaccount.yaml"})
+
+	deploymentData = helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/deployment.yaml"})
+	deployment = appsv1.Deployment{}
+	helm.UnmarshalK8SYaml(t, deploymentData, &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal("existing-webhook-sa"))
+
+	opts = &helm.Options{
+		SetValues: map[string]string{
+			"webhook.serviceAccount.enabled": `false`,
+		},
+		KubectlOptions: &k8s.KubectlOptions{
+			Namespace: operatorTestNamespace,
+		},
+	}
+	deploymentData = helm.RenderTemplateContext(t, testCtx, opts,
+		operatorHelmChartPath, operatorHelmReleaseName,
+		[]string{"templates/webhook/deployment.yaml"})
+	deployment = appsv1.Deployment{}
+	helm.UnmarshalK8SYaml(t, deploymentData, &deployment)
+	Expect(deployment.Spec.Template.Spec.ServiceAccountName).To(Equal("default"))
+}
