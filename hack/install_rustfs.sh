@@ -17,14 +17,15 @@ ${HELM} repo add rustfs https://charts.rustfs.com/
 ${HELM} repo update rustfs
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
-CIDR_PREFIX=$(go run $SCRIPT_DIR/get_kind_cidr_prefix/main.go)
+export CIDR_PREFIX=$(go run $SCRIPT_DIR/get_kind_cidr_prefix/main.go)
+VALUES_FILE=$(mktemp)
+trap 'rm -f "$VALUES_FILE"' EXIT
+envsubst < $CONFIG/rustfs.yaml > $VALUES_FILE
 
 ${HELM} upgrade --install \
   --version $RUSTFS_VERSION \
   -n rustfs --create-namespace \
-  -f $CONFIG/rustfs.yaml \
-  --set service.type=LoadBalancer \
-  --set service.annotations."metallb\.universe\.tf/loadBalancerIPs"=${CIDR_PREFIX}.0.200 \
+  -f $VALUES_FILE \
   rustfs rustfs/rustfs
 
 ${KUBECTL:-kubectl} wait --for=condition=available deployment/rustfs -n rustfs --timeout=300s
