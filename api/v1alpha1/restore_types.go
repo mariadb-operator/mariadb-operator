@@ -155,6 +155,11 @@ func (r *Restore) IsComplete() bool {
 	return meta.IsStatusConditionTrue(r.Status.Conditions, ConditionTypeComplete)
 }
 
+func (r *Restore) IsFailed() bool {
+	c := meta.FindStatusCondition(r.Status.Conditions, ConditionTypeComplete)
+	return c != nil && c.Reason == ConditionReasonJobFailed
+}
+
 func (r *Restore) SetDefaults(mariadb *MariaDB) {
 	if r.Spec.BackoffLimit == 0 {
 		r.Spec.BackoffLimit = 5

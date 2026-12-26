@@ -341,6 +341,11 @@ spec:
 
 Under the hood, the operator creates a `Restore` object just after the `MariaDB` resource becomes ready. The advantage of using `spec.bootstrapFrom` over a standalone `Restore` is that the `MariaDB` is bootstrap-aware and this will allow the operator to hold primary switchover/failover operations until the restoration is finished.
 
+If the restore `Job` fails, the `MariaDB` will report `Ready=False` and `BackupRestored=False` with reason `JobFailed`. The operator keeps the `Restore` and its `Job`, so you can check what went wrong.
+
+- If the spec is correct (for example, when a `Secret` has incorrect credentials), fix the cause and delete the failed `Job`. The operator will then run the restore again. Do not delete the `Restore`, as the operator will not recreate it. The restore runs against the data already in the database, including any partially restored data. If `targetRecoveryTime` is not set, the latest available backup at that time will be used.
+- If the spec is incorrect, changing `spec.bootstrapFrom` will not update the existing `Restore`. Delete the `MariaDB` and its data PVCs, which are kept by default, and create the `MariaDB` again with the correct spec.
+
 ## Backup and restore specific databases
 
 By default, all the logical databases are backed up when a `Backup` is created, but you may also select specific databases by providing the `databases` field:

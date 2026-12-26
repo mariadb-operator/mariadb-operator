@@ -534,17 +534,26 @@ func (r *MariaDBReconciler) reconcileRestore(ctx context.Context, mdb *mariadbv1
 		if err := r.Get(ctx, mdb.RestoreKey(), &existingRestore); err != nil {
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{}, r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
-			if existingRestore.IsComplete() {
+		if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
+			switch {
+			case existingRestore.IsFailed():
+				condition.SetRestoreBackupFailed(status)
+			case existingRestore.IsComplete():
 				if err := r.Delete(ctx, &existingRestore); err != nil {
 					return err
 				}
 				condition.SetRestoredBackup(status)
-			} else {
+			default:
 				condition.SetRestoringBackup(status)
 			}
 			return nil
-		})
+		}); err != nil {
+			return ctrl.Result{}, err
+		}
+		if existingRestore.IsFailed() {
+			return ctrl.Result{Requeue: true}, nil //nolint:staticcheck // Requeue gives exponential backoff, which RequeueAfter cannot express.
+		}
+		return ctrl.Result{}, nil
 	}
 
 	healthy, err := health.IsStatefulSetHealthy(
