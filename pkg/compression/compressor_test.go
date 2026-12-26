@@ -3,10 +3,44 @@ package compression
 import (
 	"bytes"
 	"context"
+	"errors"
 	"math/rand"
 	"strconv"
+	"strings"
 	"testing"
 )
+
+func TestCompressorReportsFinalWriteError(t *testing.T) {
+	writeErr := errors.New("no space left on device")
+	tests := map[string]Compressor{
+		"gzip":  &GzipCompressor{},
+		"bzip2": &Bzip2Compressor{},
+		"zstd":  &ZstdCompressor{concurrency: 2},
+	}
+	for name, compressor := range tests {
+		t.Run(name, func(t *testing.T) {
+			dst := &limitedWriter{remaining: 10, err: writeErr}
+			err := compressor.Compress(context.Background(), dst, strings.NewReader("small backup"))
+			if !errors.Is(err, writeErr) {
+				t.Fatalf("Compress() error = %v, want %v", err, writeErr)
+			}
+		})
+	}
+}
+
+type limitedWriter struct {
+	remaining int
+	err       error
+}
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	n := min(w.remaining, len(p))
+	w.remaining -= n
+	if n < len(p) {
+		return n, w.err
+	}
+	return n, nil
+}
 
 // compressible builds deterministic input with a ratio in the range a MariaDB
 // data directory gives, so the benchmark below is not measuring an unrealistic
