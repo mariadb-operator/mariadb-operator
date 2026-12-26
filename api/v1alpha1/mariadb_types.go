@@ -512,6 +512,12 @@ type TLS struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	ServerCertAdditionalNames []string `json:"serverCertAdditionalNames,omitempty"`
+	// CertLifetime is the lifetime of the server and client certificates issued by the operator or cert-manager.
+	// It must be between 1h and 3 years. Certificates are marked for renewal after 66% of their lifetime has passed.
+	// It defaults to 90 days. It has no effect in ExternalMariaDB, as certificates are not issued for it.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	CertLifetime *metav1.Duration `json:"certLifetime,omitempty"`
 }
 
 // Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#volume-v1-core.

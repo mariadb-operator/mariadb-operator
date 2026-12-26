@@ -434,8 +434,15 @@ func getCertificateStatus(ctx context.Context, refResolver *refresolver.RefResol
 	return status, nil
 }
 
+func tlsCertLifetimeOpts(mdb *mariadbv1alpha1.MariaDB) []certctrl.CertReconcilerOpt {
+	if lifetime := ptr.Deref(mdb.Spec.TLS, mariadbv1alpha1.TLS{}).CertLifetime; lifetime != nil {
+		return []certctrl.CertReconcilerOpt{certctrl.WithCertLifetime(lifetime.Duration)}
+	}
+	return nil
+}
+
 func tlsServerCertOpts(mdb *mariadbv1alpha1.MariaDB) []certctrl.CertReconcilerOpt {
-	var opts []certctrl.CertReconcilerOpt
+	opts := tlsCertLifetimeOpts(mdb)
 	// Galera not compatible with key usages
 	if !mdb.IsGaleraEnabled() {
 		opts = append(opts, certctrl.WithServerCertKeyUsage())
@@ -444,7 +451,7 @@ func tlsServerCertOpts(mdb *mariadbv1alpha1.MariaDB) []certctrl.CertReconcilerOp
 }
 
 func tlsClientCertOpts(mdb *mariadbv1alpha1.MariaDB) []certctrl.CertReconcilerOpt {
-	var opts []certctrl.CertReconcilerOpt
+	opts := tlsCertLifetimeOpts(mdb)
 	// Galera not compatible with key usages
 	if !mdb.IsGaleraEnabled() {
 		opts = append(opts, certctrl.WithClientCertKeyUsage())
