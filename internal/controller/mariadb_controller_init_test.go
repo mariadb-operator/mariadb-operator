@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -23,16 +24,23 @@ import (
 )
 
 func TestInitJobsAreNotCreatedAgainForRunningPods(t *testing.T) {
+	emptyDir := &mariadbv1alpha1.StorageVolumeSource{EmptyDir: &mariadbv1alpha1.EmptyDirVolumeSource{}}
+	shared := &mariadbv1alpha1.StorageVolumeSource{
+		PersistentVolumeClaim: &mariadbv1alpha1.PersistentVolumeClaimVolumeSource{ClaimName: "staging"},
+	}
 	for _, tc := range []struct {
 		name     string
 		running  int32
+		volume   *mariadbv1alpha1.StorageVolumeSource
 		wantJobs []int
 		wantDone bool
 	}{
-		{name: "no Pod running yet", running: 0, wantJobs: []int{0}},
-		{name: "one Pod running", running: 1, wantJobs: []int{1}},
-		{name: "two Pod running", running: 2, wantJobs: []int{2}},
-		{name: "every Pod running", running: 3, wantJobs: nil, wantDone: true},
+		{name: "no Pod running yet", running: 0, volume: emptyDir, wantJobs: []int{0, 1, 2}},
+		{name: "one Pod running", running: 1, volume: emptyDir, wantJobs: []int{1, 2}},
+		{name: "two Pod running", running: 2, volume: emptyDir, wantJobs: []int{2}},
+		{name: "every Pod running", running: 3, volume: emptyDir, wantJobs: nil, wantDone: true},
+		{name: "no Pod running yet, shared staging volume", running: 0, volume: shared, wantJobs: []int{0}},
+		{name: "one Pod running, shared staging volume", running: 1, volume: shared, wantJobs: []int{1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mdb, objs := fakeRestoredMariaDB(tc.running)
@@ -40,7 +48,7 @@ func TestInitJobsAreNotCreatedAgainForRunningPods(t *testing.T) {
 			physicalBootstrap := &mariadbv1alpha1.BootstrapFrom{
 				BackupContentType: mariadbv1alpha1.BackupContentTypePhysical,
 				S3:                &mariadbv1alpha1.S3{Bucket: "backups", Endpoint: "s3.example.net", Prefix: "source"},
-				Volume:            &mariadbv1alpha1.StorageVolumeSource{EmptyDir: &mariadbv1alpha1.EmptyDirVolumeSource{}},
+				Volume:            tc.volume,
 			}
 
 			result, err := r.reconcileRollingInitJobs(testCtx, mdb, 0, logr.Discard(), builder.WithBootstrapFrom(physicalBootstrap))
@@ -63,12 +71,24 @@ func TestInitJobsAreNotCreatedAgainForRunningPods(t *testing.T) {
 			for _, job := range jobs.Items {
 				got[job.Name] = true
 				if !want[job.Name] {
-					t.Errorf("init job %s created, but its Pod is already running and holds its volume", job.Name)
+					t.Errorf("init job %s created, but its Pod is already running or an earlier job holds the staging volume", job.Name)
 				}
 			}
 			for name := range want {
 				if !got[name] {
 					t.Errorf("init job %s not created", name)
+				}
+			}
+			for _, i := range tc.wantJobs {
+				var job batchv1.Job
+				if err := c.Get(testCtx, mdb.PhysicalBackupInitJobKey(i), &job); err != nil {
+					t.Fatal(err)
+				}
+				claim := mdb.PVCKey(builder.StorageVolume, i).Name
+				if !slices.ContainsFunc(job.Spec.Template.Spec.Volumes, func(v corev1.Volume) bool {
+					return v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == claim
+				}) {
+					t.Errorf("init job %s does not restore into the volume of its Pod", job.Name)
 				}
 			}
 		})
