@@ -4,7 +4,7 @@ CLUSTER ?= mdb
 
 KIND_CONFIG ?= hack/config/kind.yaml
 # Build custom image with: kind build node-image --type release --image kindest/node:1.36.1 1.36.1
-KIND_IMAGE ?= kindest/node:v1.36.1
+KIND_IMAGE ?= kindest/node:v1.37.0
 
 .PHONY: cluster
 cluster: kind ## Create a single node kind cluster.
