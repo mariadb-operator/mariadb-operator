@@ -20,6 +20,21 @@ func SetRestoringBackup(c Conditioner) {
 	})
 }
 
+func SetRestoreBackupFailed(c Conditioner) {
+	c.SetCondition(metav1.Condition{
+		Type:    mariadbv1alpha1.ConditionTypeReady,
+		Status:  metav1.ConditionFalse,
+		Reason:  mariadbv1alpha1.ConditionReasonJobFailed,
+		Message: "Failed to restore backup",
+	})
+	c.SetCondition(metav1.Condition{
+		Type:    mariadbv1alpha1.ConditionTypeBackupRestored,
+		Status:  metav1.ConditionFalse,
+		Reason:  mariadbv1alpha1.ConditionReasonJobFailed,
+		Message: "Failed to restore backup",
+	})
+}
+
 func SetRestoredBackup(c Conditioner) {
 	c.SetCondition(metav1.Condition{
 		Type:    mariadbv1alpha1.ConditionTypeBackupRestored,
