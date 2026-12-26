@@ -36,11 +36,8 @@ ingress:
   enabled: false
 
 service:
-  # $CIDR_PREFIX is substituted by install_rustfs.sh (envsubst) from the
-  # KIND Docker network CIDR, so MetalLB assigns a host-reachable address.
-  type: LoadBalancer
-  annotations:
-    metallb.universe.tf/loadBalancerIPs: $CIDR_PREFIX.0.200
+  # install_rustfs.sh overrides this to LoadBalancer with a MetalLB address.
+  type: ClusterIP
   endpoint:
     port: 9000
   console:
