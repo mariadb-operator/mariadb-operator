@@ -65,6 +65,14 @@ func (r *MariaDBReconciler) reconcileUpdates(ctx context.Context, mdb *mariadbv1
 	}
 	logger.V(1).Info("Detected stale Pods that need updating", "pods", stalePodNames)
 
+	// The 'Service' phase is not reached while waiting for the Pods to be ready. Update the primary Service before waiting,
+	// so it does not keep selecting the previous primary after a switchover.
+	if mdb.IsHAEnabled() {
+		if result, err := r.reconcilePrimaryService(ctx, mdb); !result.IsZero() || err != nil {
+			return result, err
+		}
+	}
+
 	if result, err := r.waitForReadyStatus(ctx, mdb, logger); !result.IsZero() || err != nil {
 		return result, err
 	}
