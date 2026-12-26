@@ -2,27 +2,28 @@
 
 set -eo pipefail
 
+if [ -z "$CSI_DRIVER_HOST_PATH_VERSION" ]; then
+  echo "CSI_DRIVER_HOST_PATH_VERSION environment variable is mandatory"
+  exit 1
+fi
+
 if [ -d "csi-driver-host-path" ]; then
   rm -rf csi-driver-host-path
 fi
 
-# Pin the upstream revision so installs are reproducible.
-CSI_DRIVER_HOST_PATH_REVISION="bfacf5a315e76cbfe428bb2f1a2be8f3c97095f9"
-
-git clone -q --no-progress --filter=blob:none https://github.com/kubernetes-csi/csi-driver-host-path.git
-git -C csi-driver-host-path checkout -q "$CSI_DRIVER_HOST_PATH_REVISION"
-
-# deploy.sh downloads the sidecar RBAC manifests from raw.githubusercontent.com
-# with curl (no --fail): a blocked or rate-limited fetch writes an error page
-# that then fails as a malformed YAML. Point it at the vendored copies in
-# hack/manifests/csi-driver-host-path/ (matching the pinned revision's image
-# tags) so no runtime download is needed. Non-URL values are copied locally
-# by deploy.sh itself.
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
-export CSI_PROVISIONER_RBAC="$SCRIPT_DIR/manifests/csi-driver-host-path/provisioner.yaml"
-export CSI_ATTACHER_RBAC="$SCRIPT_DIR/manifests/csi-driver-host-path/attacher.yaml"
-export CSI_SNAPSHOTTER_RBAC="$SCRIPT_DIR/manifests/csi-driver-host-path/snapshotter.yaml"
-export CSI_RESIZER_RBAC="$SCRIPT_DIR/manifests/csi-driver-host-path/resizer.yaml"
+# Fetch the pinned release as a tarball (no clone, no vendored manifests).
+# The RBAC manifests for the sidecars are still fetched by deploy.sh at
+# runtime, so patch its curl to fail loudly on HTTP errors instead of
+# writing an error page that surfaces as a malformed-YAML error.
+TARBALL=$(mktemp)
+trap 'rm -f "$TARBALL"' EXIT
+curl --fail --retry 3 --silent --location \
+  -o "$TARBALL" \
+  "https://codeload.github.com/kubernetes-csi/csi-driver-host-path/tar.gz/refs/tags/$CSI_DRIVER_HOST_PATH_VERSION"
+mkdir csi-driver-host-path
+tar -xzf "$TARBALL" -C csi-driver-host-path --strip-components=1
+DEPLOY_SCRIPT=$(readlink -f csi-driver-host-path/deploy/kubernetes-latest/deploy.sh)
+sed -i 's/run curl "/run curl --fail --retry 5 --retry-delay 2 "/' "$DEPLOY_SCRIPT"
 
 # deploy.sh is idempotent (kubectl apply throughout), so retry it on
 # transient download/apply failures.
