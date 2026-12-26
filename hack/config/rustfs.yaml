@@ -20,7 +20,7 @@ config:
     console_enable: "true"
 
 storageclass:
-  name: standard-resize
+  name: standard
   dataStorageSize: 5Gi
   logStorageSize: 10Mi
 
