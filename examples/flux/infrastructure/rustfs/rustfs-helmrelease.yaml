@@ -1,0 +1,54 @@
+apiVersion: helm.toolkit.fluxcd.io/v2beta1
+kind: HelmRelease
+metadata:
+  name: rustfs
+spec:
+  chart:
+    spec:
+      chart: rustfs
+      sourceRef:
+        kind: HelmRepository
+        name: rustfs
+      # renovate: datasource=helm depName=rustfs registryUrl=https://charts.rustfs.com
+      version: "1.1.0"
+  interval: 1h0m0s
+  values:
+    mode:
+      standalone:
+        enabled: true
+      distributed:
+        enabled: false
+
+    secret:
+      rustfs:
+        access_key: rustfs
+        secret_key: RustFS11!
+
+    config:
+      rustfs:
+        region: "us-east-1"
+        console_enable: "true"
+
+    storageclass:
+      name: standard
+      dataStorageSize: 5Gi
+      logStorageSize: 10Mi
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 128Mi
+
+    tls:
+      enabled: true
+      existingSecret: rustfs-tls
+
+    ingress:
+      enabled: false
+
+    service:
+      type: ClusterIP
+      endpoint:
+        port: 9000
+      console:
+        port: 9001

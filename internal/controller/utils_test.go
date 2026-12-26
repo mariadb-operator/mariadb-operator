@@ -922,17 +922,17 @@ func getS3Storage(bucket, prefix string, s3Opts ...s3StorageOpt) *mariadbv1alpha
 	s3 := &mariadbv1alpha1.S3{
 		Bucket:   bucket,
 		Prefix:   prefix,
-		Endpoint: "minio.minio.svc.cluster.local:9000",
+		Endpoint: "rustfs-svc.rustfs.svc.cluster.local:9000",
 		Region:   "us-east-1",
 		AccessKeyIdSecretKeyRef: &mariadbv1alpha1.SecretKeySelector{
 			LocalObjectReference: mariadbv1alpha1.LocalObjectReference{
-				Name: "minio",
+				Name: "rustfs",
 			},
 			Key: "access-key-id",
 		},
 		SecretAccessKeySecretKeyRef: &mariadbv1alpha1.SecretKeySelector{
 			LocalObjectReference: mariadbv1alpha1.LocalObjectReference{
-				Name: "minio",
+				Name: "rustfs",
 			},
 			Key: "secret-access-key",
 		},
@@ -940,7 +940,7 @@ func getS3Storage(bucket, prefix string, s3Opts ...s3StorageOpt) *mariadbv1alpha
 			Enabled: true,
 			CASecretKeyRef: &mariadbv1alpha1.SecretKeySelector{
 				LocalObjectReference: mariadbv1alpha1.LocalObjectReference{
-					Name: "minio-ca",
+					Name: "rustfs-ca",
 				},
 				Key: "ca.crt",
 			},

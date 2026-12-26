@@ -1,0 +1,55 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-provision
+  namespace: rustfs
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: provision
+          image: rustfs/rc:v0.1.40
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              export SSL_CERT_FILE=/ca/ca.crt
+              rc alias set local https://rustfs-svc.rustfs.svc.cluster.local:9000 "$ROOT_ACCESS_KEY" "$ROOT_SECRET_KEY" --region us-east-1
+              for attempt in $(seq 1 30); do
+                if rc ready local; then break; fi
+                sleep 5
+              done
+              for bucket in backups physicalbackups binlogs multi-cluster scaleout test-backup test-physicalbackup test-restore test-pitr test-mariadb test-mariadb-physical test-replication-restore-from-backup test-replication-scale-out test-replication-recovery test-mariadb-galera-physical test-multi-cluster test-semi-sync; do
+                rc mb "local/$bucket" --ignore-existing
+              done
+              rc admin user add local mariadb-operator --secret-from-env APP_SECRET_KEY || true
+              rc admin policy attach local readwrite --user mariadb-operator
+              rc admin user add local console --secret-from-env CONSOLE_SECRET_KEY || true
+              rc admin policy attach local consoleAdmin --user console
+          env:
+            - name: ROOT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rustfs-secret
+                  key: RUSTFS_ACCESS_KEY
+            - name: ROOT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rustfs-secret
+                  key: RUSTFS_SECRET_KEY
+            # Development-only credentials, matching examples/manifests/config/rustfs-secret.yaml.
+            - name: APP_SECRET_KEY
+              value: RustFS11!
+            - name: CONSOLE_SECRET_KEY
+              value: RustFS11!
+          volumeMounts:
+            - name: ca
+              mountPath: /ca
+              readOnly: true
+      volumes:
+        - name: ca
+          secret:
+            secretName: rustfs-ca

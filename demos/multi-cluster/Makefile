@@ -17,7 +17,7 @@ KUBECONFIG_ENVOY ?= /tmp/kubeconfig-envoy
 ##@ Install
 
 .PHONY: multi-cluster
-multi-cluster: host clusters pki config coredns operator metallb minio envoy-gateway ## Install the full multi-cluster demo environment.
+multi-cluster: host clusters pki config coredns operator metallb rustfs envoy-gateway ## Install the full multi-cluster demo environment.
 
 ##@ App
 
@@ -143,6 +143,6 @@ metallb: metallb-eu-south metallb-eu-central metallb-envoy ## Install metallb in
 envoy-gateway: helm kubeconfig ## Install Envoy Gateway in the envoy cluster.
 	KUBECONFIG=$(KUBECONFIG_ENVOY) ENVOY_GATEWAY_VERSION=$(ENVOY_GATEWAY_VERSION) HELM=$(HELM) $(CURDIR)/hack/install_envoy_gateway.sh
 
-.PHONY: minio
-minio: helm ## Install minio in eu-south.
-	KUBECONFIG=$(KUBECONFIG_EU_SOUTH) MINIO_VERSION=$(MINIO_VERSION) HELM=$(HELM) $(ROOT_DIR)/hack/install_minio.sh
+.PHONY: rustfs
+rustfs: helm ## Install rustfs in eu-south.
+	KUBECONFIG=$(KUBECONFIG_EU_SOUTH) RUSTFS_VERSION=$(RUSTFS_VERSION) HELM=$(HELM) $(ROOT_DIR)/hack/install_rustfs.sh

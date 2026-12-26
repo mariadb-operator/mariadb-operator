@@ -1,0 +1,46 @@
+# Development S3 storage (see hack/install_rustfs.sh).
+# Buckets and non-root users are not chart values: they are provisioned by the
+# rustfs-provision Job (hack/manifests/rustfs/provision.yaml) after install.
+# Values mirror examples/flux/infrastructure/rustfs/rustfs-helmrelease.yaml.
+mode:
+  standalone:
+    enabled: true
+  distributed:
+    enabled: false
+
+# Root credentials for the development instance. The chart creates the
+# rustfs-secret Secret with these; the provisioning Job reads them from there.
+secret:
+  rustfs:
+    access_key: rustfs
+    secret_key: RustFS11!
+
+config:
+  rustfs:
+    region: "us-east-1"
+    console_enable: "true"
+
+storageclass:
+  name: standard
+  dataStorageSize: 5Gi
+  logStorageSize: 10Mi
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 128Mi
+
+tls:
+  enabled: true
+  existingSecret: rustfs-tls
+
+ingress:
+  enabled: false
+
+service:
+  # install_rustfs.sh overrides this to LoadBalancer with a MetalLB address.
+  type: ClusterIP
+  endpoint:
+    port: 9000
+  console:
+    port: 9001

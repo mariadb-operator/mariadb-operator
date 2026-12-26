@@ -14,17 +14,17 @@ spec:
     s3:
       bucket: backups
       prefix: mariadb
-      endpoint: minio.minio.svc.cluster.local:9000
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
       accessKeyIdSecretKeyRef:
-        name: minio
+        name: rustfs
         key: access-key-id
       secretAccessKeySecretKeyRef:
-        name: minio
+        name: rustfs
         key: secret-access-key
       tls:
         enabled: true
         caSecretKeyRef:
-          name: minio-ca
+          name: rustfs-ca
           key: ca.crt
     targetRecoveryTime: 2023-12-19T09:00:00Z
     stagingStorage:

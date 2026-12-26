@@ -73,7 +73,7 @@
         "--s3",
         "--s3-bucket=backups",
         // "--s3-prefix=mariadb",
-        "--s3-endpoint=minio:9000",
+        "--s3-endpoint=rustfs:9000",
         "--s3-region=us-east-1",
         "--s3-tls",
         "--s3-ca-cert-path=/tmp/pki/ca/tls.crt",
@@ -84,7 +84,7 @@
       ],
       "env": {
         "AWS_ACCESS_KEY_ID": "mariadb-operator",
-        "AWS_SECRET_ACCESS_KEY": "Minio11!",
+        "AWS_SECRET_ACCESS_KEY": "RustFS11!",
       },
       "cwd": "${workspaceRoot}",
       "dlvFlags": ["--check-go-version=false"]
@@ -104,7 +104,7 @@
         "--s3",
         "--s3-bucket=backups",
         // "--s3-prefix=/mariadb",
-        "--s3-endpoint=minio:9000",
+        "--s3-endpoint=rustfs:9000",
         "--s3-region=us-east-1",
         "--s3-tls",
         "--s3-ca-cert-path=/tmp/pki/ca/tls.crt",
@@ -114,7 +114,7 @@
       ],
       "env": {
         "AWS_ACCESS_KEY_ID": "mariadb-operator",
-        "AWS_SECRET_ACCESS_KEY": "Minio11!",
+        "AWS_SECRET_ACCESS_KEY": "RustFS11!",
       },
       "cwd": "${workspaceRoot}",
       "dlvFlags": ["--check-go-version=false"]
@@ -187,10 +187,10 @@
         "--target-time=2027-01-20T10:00:00Z",
         "--s3-bucket=binlogs",
         "--s3-prefix=mariadb",
-        "--s3-endpoint=minio.minio.svc.cluster.local:9000",
+        "--s3-endpoint=rustfs-svc.rustfs.svc.cluster.local:9000",
         "--s3-region=us-east-1",
         "--s3-tls",
-        "--s3-ca-cert-path=/tmp/pki/ca/minio.crt",
+        "--s3-ca-cert-path=/tmp/pki/ca/rustfs.crt",
         "--compression=gzip",
         "--log-dev",
         "--log-level=info",
@@ -198,7 +198,7 @@
       ],
       "env": {
         "AWS_ACCESS_KEY_ID": "mariadb-operator",
-        "AWS_SECRET_ACCESS_KEY": "Minio11!",
+        "AWS_SECRET_ACCESS_KEY": "RustFS11!",
       },
       "cwd": "${workspaceRoot}",
       "dlvFlags": ["--check-go-version=false"]

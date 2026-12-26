@@ -12,7 +12,7 @@ spec:
   compression: bzip2
   maxRetention: 720h       # 30 days
   storage:
-    # S3-compatible (AWS S3, MinIO, GCS, …)
+    # S3-compatible (AWS S3, RustFS, GCS, …)
     s3:
       bucket: physicalbackups
       prefix: mariadb

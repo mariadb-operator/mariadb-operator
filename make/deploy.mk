@@ -119,11 +119,11 @@ METALLB_VERSION ?= "0.16.2"
 install-metallb: require-host-mode helm cluster-ctx ## Install metallb helm chart.
 	@METALLB_VERSION=$(METALLB_VERSION) HELM=$(HELM) ./hack/install_metallb.sh
 
-# renovate: datasource=helm depName=minio registryUrl=https://charts.min.io
-MINIO_VERSION ?= "5.4.0"
-.PHONY: install-minio
-install-minio: helm cert-minio ## Install minio helm chart.
-	@MINIO_VERSION=$(MINIO_VERSION) HELM=$(HELM) ./hack/install_minio.sh
+# renovate: datasource=helm depName=rustfs registryUrl=https://charts.rustfs.com
+RUSTFS_VERSION ?= "1.1.0"
+.PHONY: install-rustfs
+install-rustfs: helm cert-rustfs ## Install rustfs helm chart.
+	@RUSTFS_VERSION=$(RUSTFS_VERSION) HELM=$(HELM) KUBECTL=$(KUBECTL) ./hack/install_rustfs.sh
 
 .PHONY: install-snapshotter
 install-snapshotter: ## Install external-snapshotter.

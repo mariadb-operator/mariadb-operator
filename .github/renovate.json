@@ -26,7 +26,6 @@
   "ignorePaths": [
     "csi-driver-host-path/**",
     "licenses/**",
-    "examples/flux/**",
     "hack/manifests/catalog/**"
   ],
   "ignoreDeps": [
@@ -43,7 +42,8 @@
       "/^examples/manifests/.+\\.ya?ml$/",
       "/^config/samples/.+\\.ya?ml$/",
       "/^hack/manifests/.+\\.ya?ml$/",
-      "/^demos/.+\\.ya?ml$/"
+      "/^demos/.+\\.ya?ml$/",
+      "/^examples/flux/infrastructure/rustfs/.+\\.ya?ml$/"
     ]
   },
   "customManagers": [
@@ -54,7 +54,8 @@
         "/^make/[^/]+\\.mk$/",
         "/^demos/.+/Makefile$/",
         "/^hack/.+\\.sh$/",
-        "/^\\.github/workflows/.+\\.ya?ml$/"
+        "/^\\.github/workflows/.+\\.ya?ml$/",
+        "/^examples/flux/infrastructure/rustfs/rustfs-helmrelease.yaml$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*[A-Za-z_]+\\s*(?:\\?=|=|:)\\s*\"?(?:[^\\s\":]+:)?(?<currentValue>[^\\s\":]+)\"?"
@@ -123,18 +124,6 @@
       ],
       "depNameTemplate": "mariadb",
       "datasourceTemplate": "docker"
-    },
-    {
-      "description": "Community MinIO images (pgsty/minio and pgsty/mc) in the dev MinIO Helm values; tags are RELEASE.<date>T<time>Z, with per-arch -amd64/-arm64 variants that must not be selected",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^hack/config/minio\\.yaml$/"
-      ],
-      "matchStrings": [
-        "repository: (?<depName>docker\\.io/pgsty/(?:minio|mc))\\n\\s+tag: (?<currentValue>RELEASE\\.\\S+)"
-      ],
-      "datasourceTemplate": "docker",
-      "versioningTemplate": "regex:^RELEASE\\.(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})T\\d{2}-\\d{2}-\\d{2}Z$"
     }
   ],
   "packageRules": [
@@ -227,11 +216,11 @@
       "automerge": false
     },
     {
-      "description": "Community MinIO server and client images used together by the dev MinIO install",
-      "groupName": "pgsty",
+      "description": "Dev S3 storage: the RustFS Helm chart (RUSTFS_VERSION in make/deploy.mk) and the rc client used by the provisioning Job",
+      "groupName": "rustfs",
       "matchDepNames": [
-        "docker.io/pgsty/minio",
-        "docker.io/pgsty/mc"
+        "rustfs",
+        "rustfs/rc"
       ]
     }
   ]

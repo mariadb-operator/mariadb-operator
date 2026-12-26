@@ -12,7 +12,7 @@ else
         print "    hosts {"
         print "        172.18.1.10 mariadb-eu-south.mariadb.com"
         print "        172.18.1.15 mariadb-eu-central.mariadb.com"
-        print "        172.18.0.200 minio.mariadb.com"
+        print "        172.18.0.200 rustfs.mariadb.com"
         print "        fallthrough"
         print "    }"
     }
