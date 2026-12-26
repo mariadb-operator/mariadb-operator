@@ -16,12 +16,12 @@
   <tbody>
     <tr>
       <td>MariaDB Community Server</td>
-      <td><code>mariadb:12.3.4</code></td>
+      <td><code>mariadb:13.1.2</code></td>
       <td><code>amd64</code> <code>arm64</code></td>
     </tr>
 	  <tr>
       <td>MaxScale</td>
-      <td><code>mariadb/maxscale:23.08.13-2</code></td>
+      <td><code>mariadb/maxscale:24.02.9-2</code></td>
       <td><code>amd64</code> <code>arm64</code></td>
     </tr>
     <tr>
@@ -31,7 +31,7 @@
     </tr>
     <tr>
       <td>MaxScale Prometheus exporter</td>
-	    <td><code>mariadb/maxscale-prometheus-exporter-ubi:0.0.5</code></td>
+	    <td><code>mariadb/maxscale-prometheus-exporter-ubi:1.2.4</code></td>
       <td><code>amd64</code> <code>arm64</code></td>
     </tr>
     <tr>

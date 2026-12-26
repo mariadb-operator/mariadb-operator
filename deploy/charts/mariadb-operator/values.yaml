@@ -322,17 +322,17 @@ config:
   # -- Galera library path to be used with MariaDB Galera
   galeraLibPath: /usr/lib/galera/libgalera_smm.so
   # -- Default MariaDB version to be used when unable to infer it via image tag
-  mariadbDefaultVersion: "12.3"
+  mariadbDefaultVersion: "13.1"
   # -- Default MariaDB image
   mariadbImage:
     repository: mariadb
-    tag: 12.3.4
+    tag: 13.1.2
   # -- Default MariaDB image name
   mariadbImageName: mariadb
   # -- Default MaxScale image
   maxscaleImage:
     repository: mariadb/maxscale
-    tag: 23.08.13-2
+    tag: 24.02.9-2
   # -- Default MariaDB exporter image
   exporterImage:
     repository: prom/mysqld-exporter
@@ -340,4 +340,4 @@ config:
   # -- Default MaxScale exporter image
   exporterMaxscaleImage:
     repository: mariadb/maxscale-prometheus-exporter-ubi
-    tag: 0.0.5
+    tag: 1.2.4
