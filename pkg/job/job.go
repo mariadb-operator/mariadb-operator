@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"

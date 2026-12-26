@@ -10,37 +10,38 @@ import (
 
 	certmanagerv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	volumesnapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	agentcmd "github.com/mariadb-operator/mariadb-operator/v26/cmd/agent"
-	backupcmd "github.com/mariadb-operator/mariadb-operator/v26/cmd/backup"
-	initcmd "github.com/mariadb-operator/mariadb-operator/v26/cmd/init"
-	pitrcmd "github.com/mariadb-operator/mariadb-operator/v26/cmd/pitr"
-	"github.com/mariadb-operator/mariadb-operator/v26/internal/controller"
-	webhookv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/internal/webhook/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/backup"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/auth"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/batch"
-	certctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/certificate"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/configmap"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/deployment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/endpoints"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/maintenance"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/pvc"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/rbac"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/secret"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/service"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/servicemonitor"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/sql"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/statefulset"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/discovery"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/log"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	agentcmd "github.com/mariadb-operator/mariadb-operator/v27/cmd/agent"
+	backupcmd "github.com/mariadb-operator/mariadb-operator/v27/cmd/backup"
+	initcmd "github.com/mariadb-operator/mariadb-operator/v27/cmd/init"
+	pitrcmd "github.com/mariadb-operator/mariadb-operator/v27/cmd/pitr"
+	"github.com/mariadb-operator/mariadb-operator/v27/internal/controller"
+	webhookv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/internal/webhook/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/backup"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/auth"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/batch"
+	certctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/certificate"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/configmap"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/deployment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/endpoints"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/maintenance"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pdb"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pvc"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/rbac"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/secret"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/service"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/servicemonitor"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/sql"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/statefulset"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/discovery"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/log"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -299,6 +300,7 @@ var rootCmd = &cobra.Command{
 		configMapReconciler := configmap.NewConfigMapReconciler(client, builder)
 		statefulSetReconciler := statefulset.NewStatefulSetReconciler(client)
 		serviceReconciler := service.NewServiceReconciler(client)
+		pdbReconciler := pdb.NewPDBReconciler(client)
 		endpointsReconciler := endpoints.NewEndpointsReconciler(client, builder)
 		batchReconciler := batch.NewBatchReconciler(client, builder)
 		rbacReconciler := rbac.NewRBACReconciler(client, builder)
@@ -377,6 +379,7 @@ var rootCmd = &cobra.Command{
 			SecretReconciler:         secretReconciler,
 			StatefulSetReconciler:    statefulSetReconciler,
 			ServiceReconciler:        serviceReconciler,
+			PDBReconciler:            pdbReconciler,
 			EndpointsReconciler:      endpointsReconciler,
 			RBACReconciler:           rbacReconciler,
 			AuthReconciler:           authReconciler,
@@ -408,6 +411,7 @@ var rootCmd = &cobra.Command{
 			AuthReconciler:           authReconciler,
 			StatefulSetReconciler:    statefulSetReconciler,
 			ServiceReconciler:        serviceReconciler,
+			PDBReconciler:            pdbReconciler,
 			DeploymentReconciler:     deployReconciler,
 			ServiceMonitorReconciler: svcMonitorReconciler,
 			CertReconciler:           certReconciler,
@@ -465,7 +469,8 @@ var rootCmd = &cobra.Command{
 			sql.WithRequeueMaxOffset(requeueSqlMaxOffset),
 			sql.WithLogSql(logSql),
 		}
-		if err = controller.NewUserReconciler(client, refResolver, conditionReady, sqlOpts...).SetupWithManager(ctx, mgr); err != nil {
+		userReconciler := controller.NewUserReconciler(client, refResolver, conditionReady, certReconciler, sqlOpts...)
+		if err = userReconciler.SetupWithManager(ctx, mgr); err != nil {
 			setupLog.Error(err, "Unable to create controller", "controller", "User")
 			os.Exit(1)
 		}

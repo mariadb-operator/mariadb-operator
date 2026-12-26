@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
-	ds "github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/health"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
-	mxsclient "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/client"
-	mxsclientset "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/clientset"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	ds "github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/health"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
+	mxsclient "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/client"
+	mxsclientset "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/clientset"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 	"k8s.io/utils/ptr"
 )
 

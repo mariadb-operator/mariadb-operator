@@ -17,12 +17,12 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/go-sql-driver/mysql"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 )
@@ -803,6 +803,12 @@ func getReplOpts(setOpts ...ReplicationOpt) ReplicationOpts {
 func (c *Client) StartSlave(ctx context.Context, replOpts ...ReplicationOpt) error {
 	opts := getReplOpts(replOpts...)
 	return c.Exec(ctx, fmt.Sprintf("START SLAVE %s;", opts.ConnectionName))
+}
+
+// StartSlaveSQLThread starts the replica SQL thread. It is a no-op if the SQL thread is already running.
+func (c *Client) StartSlaveSQLThread(ctx context.Context, replOpts ...ReplicationOpt) error {
+	opts := getReplOpts(replOpts...)
+	return c.Exec(ctx, fmt.Sprintf("START SLAVE %s SQL_THREAD;", opts.ConnectionName))
 }
 
 func (c *Client) StopSlave(ctx context.Context, replOpts ...ReplicationOpt) error {

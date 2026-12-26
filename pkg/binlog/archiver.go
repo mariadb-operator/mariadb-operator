@@ -14,17 +14,17 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/azure"
-	mariadbcompression "github.com/mariadb-operator/mariadb-operator/v26/pkg/compression"
-	conditions "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	mariadbminio "github.com/mariadb-operator/mariadb-operator/v26/pkg/minio"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/azure"
+	mariadbcompression "github.com/mariadb-operator/mariadb-operator/v27/pkg/compression"
+	conditions "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	mariadbminio "github.com/mariadb-operator/mariadb-operator/v27/pkg/minio"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -73,26 +73,56 @@ func (a *Archiver) Start(ctx context.Context) error {
 			a.logger.Info("Stopping binary log archiver")
 			return nil
 		case <-ticker.C:
-			mdb, err := a.getMariaDB(ctx)
-			if err != nil {
-				return fmt.Errorf("error getting MariaDB: %v", err)
-			}
-			if !a.shouldArchiveBinlogs(mdb) {
-				continue
-			}
-			archiveErr := a.archiveBinaryLogs(ctx, mdb)
-
-			if err := a.updateStatusWithError(ctx, mdb, archiveErr); err != nil {
-				return fmt.Errorf("error updating status with error: %v", err)
+			// Errors are not fatal: the Kubernetes API may be temporarily unavailable, archival is retried in the next cycle.
+			if err := a.archiveTick(ctx); err != nil {
+				a.logger.Error(err, "Error archiving binary logs, retrying in the next archive cycle")
 			}
 		}
 	}
 }
 
-func (a *Archiver) shouldArchiveBinlogs(mdb *mariadbv1alpha1.MariaDB) bool {
-	if mdb.Status.CurrentPrimary == nil ||
-		(mdb.Status.CurrentPrimary != nil && *mdb.Status.CurrentPrimary != a.env.PodName) {
+// archiveTick runs a single archival cycle. Archival errors are reported in the MariaDB status, whereas a returned error means
+// that the MariaDB could not be read or its status could not be updated.
+func (a *Archiver) archiveTick(ctx context.Context) error {
+	mdb, err := a.getMariaDB(ctx)
+	if err != nil {
+		return fmt.Errorf("error getting MariaDB: %v", err)
+	}
+	// Gate on the archiver Pod first: replicas must exit early, otherwise a PITR lookup
+	// failure on every Pod would patch the shared status and emit duplicate events.
+	if !a.shouldArchiveBinlogs(mdb) {
+		return nil
+	}
+	pitr, err := a.getPointInTimeRecovery(ctx, mdb)
+	if err != nil {
+		// Surface it in the status and events, otherwise a missing or misnamed PointInTimeRecovery
+		// would silently stop archival with no condition and no event.
+		a.logger.Error(err, "Error getting PointInTimeRecovery")
+		if err := a.updateStatusWithError(ctx, mdb, err); err != nil {
+			return fmt.Errorf("error updating status with error: %v", err)
+		}
+		return nil
+	}
+	archiveErr := a.archiveBinaryLogs(ctx, mdb, pitr)
+
+	if err := a.updateStatusWithError(ctx, mdb, archiveErr); err != nil {
+		return fmt.Errorf("error updating status with error: %v", err)
+	}
+	return nil
+}
+
+// isArchiverPod determines whether the current Pod is the one designated to archive binary logs:
+// the current primary in the replication topology, and the single Pod in the standalone topology.
+func (a *Archiver) isArchiverPod(mdb *mariadbv1alpha1.MariaDB) bool {
+	if mdb.IsReplicationEnabled() && (mdb.Status.CurrentPrimary == nil || *mdb.Status.CurrentPrimary != a.env.PodName) {
 		a.logger.V(1).Info("Current primary not set or current Pod is a replica, skipping binary log archival...")
+		return false
+	}
+	return true
+}
+
+func (a *Archiver) shouldArchiveBinlogs(mdb *mariadbv1alpha1.MariaDB) bool {
+	if !a.isArchiverPod(mdb) {
 		return false
 	}
 	if mdb.IsRestoringBackup() {
@@ -142,12 +172,9 @@ func (a *Archiver) shouldArchiveBinlogs(mdb *mariadbv1alpha1.MariaDB) bool {
 	return true
 }
 
-func (a *Archiver) archiveBinaryLogs(ctx context.Context, mdb *mariadbv1alpha1.MariaDB) error {
+func (a *Archiver) archiveBinaryLogs(ctx context.Context, mdb *mariadbv1alpha1.MariaDB,
+	pitr *mariadbv1alpha1.PointInTimeRecovery) error {
 	a.logger.Info("Archiving binary logs")
-	pitr, err := a.getPointInTimeRecovery(ctx, mdb)
-	if err != nil {
-		return err
-	}
 	storageClient, err := a.getStorageClient(&pitr.Spec.PointInTimeRecoveryStorage, a.env)
 	if err != nil {
 		return err
@@ -604,7 +631,7 @@ func (a *Archiver) getLastRecoverableTime(binlogIndex *BinlogIndex, backup *mari
 		)
 		return nil, nil
 	}
-	gtid, err := replication.ParseGtidWithDomainId(lastGtid, gtidDomainId, a.logger)
+	startGtid, err := gtid.ParseGtidWithDomainId(lastGtid, gtidDomainId, a.logger)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing GTID: %v", err)
 	}
@@ -612,7 +639,7 @@ func (a *Archiver) getLastRecoverableTime(binlogIndex *BinlogIndex, backup *mari
 	// getting the most recent timeline, disabling strict mode to prevent errors.
 	// last recoverable time will be checked before bootstrapping, returning error if strict mode is enabled.
 	binlogMetas, err := binlogIndex.BuildTimeline(
-		gtid,
+		startGtid,
 		time.Now(),
 		false,
 		a.logger.WithName("binlog-timeline").V(1),
@@ -621,7 +648,7 @@ func (a *Archiver) getLastRecoverableTime(binlogIndex *BinlogIndex, backup *mari
 		a.logger.V(1).Info(
 			"Unable to build current binlog timeline. Skipping last recoverable time tracking...",
 			"err", err,
-			"gtid", gtid.String(),
+			"gtid", startGtid.String(),
 			"physicalbackup", backup.Name,
 		)
 		return nil, nil

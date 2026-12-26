@@ -28,7 +28,7 @@ Point-in-time recovery (PITR) is a feature that allows you to restore a MariaDB 
 
 The operator uses [mariadb-binlog](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog) to replay binary logs, in particular, it filters binlog events by passing a GTID to mariadb-binlog via the [`--start-position`](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog/mariadb-binlog-options#j-pos-start-position-pos) flag. This is only supported by __MariaDB server 10.8 and later__, so make sure you are using a compatible MariaDB version.
 
-Regarding supported MariaB topologies, at the moment, binary log archiving and point-in-time recovery are only supported by the __[asynchronous replication topology](./replication.md)__, which already relies on the binary logs for replication. Galera and standalone topologies will be supported in upcoming releases.
+Regarding supported MariaDB topologies, binary log archiving and point-in-time recovery are supported by the __[asynchronous replication](./replication.md)__ and __standalone__ topologies.
 
 ## Storage types
 
@@ -133,6 +133,26 @@ spec:
     name: pitr
 ```
 
+The same applies to the standalone topology: setting `pointInTimeRecoveryRef` enables binary logging and archival, no additional configuration is needed. See the [standalone PITR example](../examples/manifests/mariadb_pitr_s3.yaml) for a full manifest:
+
+> [!IMPORTANT]
+> When upgrading from a version that only supported PITR with asynchronous replication, existing standalone resources that already define `pointInTimeRecoveryRef` will start archiving binary logs.
+>
+> Additionally, standalone resources now run the [agent sidecar](./data_plane.md#agent-sidecar), regardless of whether PITR is enabled.
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb
+spec:
+  storage:
+    size: 1Gi
+  # sidecar agent will archive binary logs to the configured storage.
+  pointInTimeRecoveryRef:
+    name: pitr
+```
+
 Once a full base backup has been completed and the binary logs have been archived, you can perform a point-in-time restoration. For example, you can create a new `MariaDB` instance with the following configuration:
 
 ```yaml
@@ -178,7 +198,7 @@ The backup taken in the new primary will establish a baseline for a new [binlog 
 
 ## Archival
 
-The mariadb-operator [sidecar agent](./data_plane.md#agent-sidecar) will periodically check for new binary logs and archive them to the configured object storage. The archival process is performed on the primary `Pod` in the asynchronous replication topology, you may check the logs of the agent sidecar container, Kubernetes events and status of the `MariaDB` objects to monitor the current status of the archival process:
+The mariadb-operator [sidecar agent](./data_plane.md#agent-sidecar) will periodically check for new binary logs and archive them to the configured object storage. The archival process is performed on the primary `Pod` in the asynchronous replication topology, and on the single `Pod` in the standalone topology. Bear in mind that, in the standalone topology, no binary logs are archived while the `Pod` is unavailable, and the last recoverable time will not advance until it comes back. You may check the logs of the agent sidecar container, Kubernetes events and status of the `MariaDB` objects to monitor the current status of the archival process:
 
 ```bash
 kubectl logs -l k8s.mariadb.com/role=primary -c agent --tail 20

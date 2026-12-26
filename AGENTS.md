@@ -6,7 +6,7 @@ Guidance for AI coding agents working in `mariadb-operator`. Read this before ma
 
 `mariadb-operator` is a Kubernetes operator that manages the full lifecycle of MariaDB: provisioning, high availability (MariaDB native replication and Galera), multi-cluster topologies, backups (logical and physical), point-in-time recovery, users/grants/databases as code, MaxScale proxying, TLS, metrics and updates.
 
-- **Module**: `github.com/mariadb-operator/mariadb-operator/v26`.
+- **Module**: `github.com/mariadb-operator/mariadb-operator/v27`.
 - **API group**: `k8s.mariadb.com/v1alpha1`
 - **Stack**: Go, controller-runtime, Kubebuilder markers + controller-gen, Ginkgo v2/Gomega, envtest, KIND, Helm
 - **Docs**: `docs/*.md` (feature-oriented, one file per topic — see Feature Map)
@@ -45,7 +45,7 @@ mariadb-operator/
 ├── api/v1alpha1/            # CRD types, kubebuilder markers, defaults, indexes (*_indexes.go), helpers
 ├── cmd/                     # Entrypoints (single binary, cobra subcommands)
 │   ├── controller/          # Root cmd = operator; subcommands: webhook, cert-controller
-│   ├── agent/               # Data-plane sidecar agent (replication, galera subcommands)
+│   ├── agent/               # Data-plane sidecar agent (replication, galera, standalone subcommands)
 │   ├── init/                # Init container (replication, galera subcommands)
 │   ├── backup/              # Backup CLI (nested `restore` subcommand)
 │   └── pitr/                # PITR CLI (binlog archive/replay)
@@ -279,7 +279,7 @@ Where to look when working on a specific feature:
 
 | Feature | Docs | Key code |
 |---------|------|----------|
-| Replication | `docs/replication.md` | `pkg/replication/`, `pkg/controller/replication/`, `api/v1alpha1/mariadb_replication_types.go` |
+| Replication | `docs/replication.md` | `pkg/gtid/`, `pkg/controller/replication/`, `api/v1alpha1/mariadb_replication_types.go` |
 | Galera | `docs/galera.md` | `pkg/galera/`, `pkg/controller/galera/`, `cmd/agent`, `cmd/init` |
 | Multi-cluster topology | `docs/multi-cluster.md` | `api/v1alpha1/mariadb_multi_cluster_types.go`, `internal/controller/mariadb_controller_multicluster*.go`, `examples/manifests/multi-cluster/` |
 | ExternalMariaDB | `docs/external_mariadb.md` | `api/v1alpha1/external_mariadb_types.go` |
@@ -377,10 +377,10 @@ Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working 
 - **Phase order is load-bearing**: adding/moving phases in `mariadb_controller.go` changes bootstrap and recovery semantics. Understand a phase's dependencies before repositioning it.
 - **Chart RBAC is NOT generated — promote it manually**: `//+kubebuilder:rbac:` markers only regenerate `config/rbac/role.yaml` (via `make manifests`/`make gen`). The Helm chart's RBAC under `deploy/charts/mariadb-operator/templates/` is templated (Helm conditionals like `currentNamespaceOnly`), so codegen cannot write it. When you add or change RBAC markers, manually replicate the new rules into the chart's templated RBAC files — `operator/rbac.yaml` (cluster-wide) **and** `operator/rbac-namespace.yaml` (namespace-scoped), plus the `cert-controller`/`webhook` variants if they are affected. The Artifacts CI job will not catch a missing promotion; a chart-deployed operator will fail at runtime with authorization errors.
 - **CRD size budget**: the combined CRDs must stay under 900KB (`make crd-size`). Large inlined OpenAPI schemas (e.g. embedding full PodSpec-like structs) can blow the 1MB Kubernetes limit; the repo uses trimmed-down local copies of Kubernetes types in `api/v1alpha1/kubernetes_types.go` partly for this reason.
-- **Single multi-command binary**: `cmd/controller` root command *is* the operator; `webhook` and `cert-controller` are subcommands, `backup` nests a `restore` subcommand, and `agent`/`init` have `replication`/`galera` subcommands.
+- **Single multi-command binary**: `cmd/controller` root command *is* the operator; `webhook` and `cert-controller` are subcommands, `backup` nests a `restore` subcommand, `agent` has `replication`/`galera`/`standalone` subcommands and `init` has `replication`/`galera`. All topologies run the agent sidecar (standalone included — configured via `spec.agent`); only HA topologies have an init container.
 - **Related images are external**: MariaDB, MaxScale and exporter images are not built here — they come from `RELATED_IMAGE_*` env vars set at deploy time (defaults in the root `Makefile`).
 - **Suspend vs maintenance**: `spec.suspend` stops reconciliation entirely; `spec.maintenance` keeps reconciling while cordoning/draining/setting read-only. Don't conflate them.
-- **Webhooks don't default**: defaulting happens in the controller's `Spec` phase (`setSpecDefaults`) and API helper methods, not in mutating webhooks (there are none).
+- **Webhooks don't default**: defaulting happens in the controller's `Spec` phase (`setSpecDefaults`) and API helper methods, not in mutating webhooks (there are none). Corollary: the Spec phase **persists** defaults into `spec` (e.g. `bootstrapFrom` gets `s3`/`volume`/`volumeSnapshotRef` filled in from the referenced backup), and that patch goes through the validation webhook like any user update — so `Validate()` logic must accept the *post-defaulting* shape of the spec, not just what users write by hand. Test entries commented "This case happens when setting defaults…" encode this contract; don't delete them to make a stricter validation pass.
 
 ## Safety Guardrails
 
@@ -402,7 +402,7 @@ Pass `--repo mariadb-operator/mariadb-operator` explicitly to `gh` when working 
 
 ### Database availability and data loss
 
-- Be extremely careful in replica recovery, switchover and Galera recovery logic (`pkg/replication/`, `pkg/galera/`, `pkg/controller/galera/`): wrong sequencing risks split-brain or unrecoverable clusters. Quorum-affecting operations must check cluster state first.
+- Be extremely careful in replica recovery, switchover and Galera recovery logic (`pkg/controller/replication/`, `pkg/galera/`, `pkg/controller/galera/`): wrong sequencing risks split-brain or unrecoverable clusters. Quorum-affecting operations must check cluster state first.
 - When changing primaries or writing to a primary, ensure replicas are in sync (`WaitForReplicaGtid`) before proceeding.
 - Do not weaken backup/restore semantics: PITR depends on gapless binlog archival; restore flows coordinate multi-step sequences that must not be interrupted mid-way.
 - Do not remove or reorder finalizer logic casually — it implements ordered cleanup of SQL resources, PVCs and snapshots (mechanism under Kubernetes best practices).

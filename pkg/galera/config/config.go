@@ -12,12 +12,12 @@ import (
 	"text/template"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	galeraresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera/resources"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	galerakeys "github.com/mariadb-operator/mariadb-operator/v26/pkg/galera/config/keys"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/galera/recovery"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	galeraresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera/resources"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	galerakeys "github.com/mariadb-operator/mariadb-operator/v27/pkg/galera/config/keys"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/galera/recovery"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	"k8s.io/utils/ptr"
 )
 
@@ -53,6 +53,7 @@ func (c *ConfigFile) Marshal(podEnv *environment.PodEnvironment) ([]byte, error)
 		return nil, fmt.Errorf("error getting gtid_domain_id: %v", err)
 	}
 
+	// The [sst] group must stay last: there is no way back to [mariadb], so any option after it is ignored by mariadbd.
 	tpl := createTpl("galera", `[mariadb]
 bind_address=*
 default_storage_engine=InnoDB
@@ -79,13 +80,6 @@ wsrep_sst_method="{{ .SST }}"
 wsrep_sst_auth="root:{{ .RootPassword }}"
 {{- end }}
 {{ .SSTReceiveAddressKey }}="{{ .SSTReceiveAddress }}"
-{{- if .SSTSSLEnabled }}
-[sst]
-encrypt=3
-tca={{ .SSTSSLCAPath }}
-tcert={{ .SSTSSLCertPath }}
-tkey={{ .SSTSSLKeyPath }}
-{{- end }}
 {{- if and .MultiClusterEnabled .WsrepGtidDomainID .GtidDomainID .ServerID }}
 
 # Multi-cluster
@@ -95,6 +89,13 @@ wsrep_gtid_mode=ON
 wsrep_gtid_domain_id={{ .WsrepGtidDomainID }}
 gtid_domain_id={{ .GtidDomainID }}
 server_id={{ .ServerID }}
+{{- end }}
+{{- if .SSTSSLEnabled }}
+[sst]
+encrypt=3
+tca={{ .SSTSSLCAPath }}
+tcert={{ .SSTSSLCertPath }}
+tkey={{ .SSTSSLKeyPath }}
 {{- end }}
 `)
 	buf := new(bytes.Buffer)

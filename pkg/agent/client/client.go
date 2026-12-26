@@ -7,19 +7,20 @@ import (
 	"net/http"
 	"reflect"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/errors"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/errors"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	"k8s.io/utils/ptr"
 )
 
 type Client struct {
 	Galera      *Galera
 	Replication *Replication
+	Gtid        *Gtid
 	Environment *Environment
 }
 
@@ -32,6 +33,7 @@ func NewClient(baseUrl string, opts ...mdbhttp.Option) (*Client, error) {
 	return &Client{
 		Galera:      NewGalera(httpClient),
 		Replication: NewReplication(httpClient),
+		Gtid:        NewGtid(httpClient),
 		Environment: NewEnvironment(httpClient),
 	}, nil
 }

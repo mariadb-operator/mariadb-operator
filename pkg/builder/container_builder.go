@@ -8,12 +8,12 @@ import (
 	"reflect"
 	"strconv"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	agentresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/resources"
-	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/command"
-	galeraresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera/resources"
-	kadapter "github.com/mariadb-operator/mariadb-operator/v26/pkg/kubernetes/adapter"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	agentresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/resources"
+	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/command"
+	galeraresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera/resources"
+	kadapter "github.com/mariadb-operator/mariadb-operator/v27/pkg/kubernetes/adapter"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
@@ -124,7 +124,7 @@ func (b *Builder) mariadbContainers(mariadb *mariadbv1alpha1.MariaDB, opts ...ma
 	var containers []corev1.Container
 	containers = append(containers, *mariadbContainer)
 
-	if mariadb.IsHAEnabled() && mariadbOpts.includeDataPlane {
+	if mariadbOpts.includeDataPlane {
 		agentContainer, err := b.dataPlaneAgentContainer(mariadb, opts...)
 		if err != nil {
 			return nil, err
@@ -260,6 +260,12 @@ func (b *Builder) dataPlaneAgentContainer(mariadb *mariadbv1alpha1.MariaDB, opts
 			ContainerPort: agent.ProbePort,
 		},
 	}
+	// Galera and replication share the generated MariaDB config dir ('/etc/mysql/mariadb.conf.d'), which is not mounted in the standalone topology.
+	// In standalone always-present projected config volume ('/etc/mysql/conf.d') is used instead.
+	configDir := galeraresources.GaleraConfigMountPath
+	if *topology == mariadbv1alpha1.TopologyStandalone {
+		configDir = ConfigMountPath
+	}
 	container.Args = func() []string {
 		var args []string
 		args = append(args, []string{
@@ -267,7 +273,7 @@ func (b *Builder) dataPlaneAgentContainer(mariadb *mariadbv1alpha1.MariaDB, opts
 			string(*topology),
 			fmt.Sprintf("--addr=:%d", agent.Port),
 			fmt.Sprintf("--probe-addr=:%d", agent.ProbePort),
-			fmt.Sprintf("--config-dir=%s", galeraresources.GaleraConfigMountPath),
+			fmt.Sprintf("--config-dir=%s", configDir),
 			fmt.Sprintf("--state-dir=%s", MariadbStorageMountPath),
 		}...)
 		if agent.GracefulShutdownTimeout != nil {
@@ -444,6 +450,15 @@ func mariadbArgs(mariadb *mariadbv1alpha1.MariaDB) []string {
 	var mariadbArgs []string
 	if mariadb.Spec.Args != nil {
 		mariadbArgs = append(mariadbArgs, mariadb.Spec.Args...)
+	}
+
+	// The standalone topology does not have binary logs enabled by default.
+	// Galera and replication enable them via their respective configuration files when needed.
+	if !mariadb.IsHAEnabled() && mariadb.IsPointInTimeRecoveryEnabled() {
+		mariadbArgs = append(mariadbArgs,
+			"--log-bin",
+			fmt.Sprintf("--log-basename=%s", mariadb.Name),
+		)
 	}
 	return mariadbArgs
 }
@@ -789,7 +804,7 @@ func mariadbVolumeMounts(mariadb *mariadbv1alpha1.MariaDB, opts ...mariadbPodOpt
 			MountPath: MariadbConfigMountPath,
 		})
 	}
-	if mariadb.IsHAEnabled() && mariadbOpts.includeDataPlane {
+	if mariadbOpts.includeDataPlane {
 		_, agent, err := mariadb.GetDataPlaneAgent()
 		if err != nil {
 			return nil, fmt.Errorf("error getting data-plane agent: %v", err)
@@ -894,24 +909,30 @@ func mariadbPorts(mariadb *mariadbv1alpha1.MariaDB) []corev1.ContainerPort {
 }
 
 func mariadbLivenessProbe(mariadb *mariadbv1alpha1.MariaDB) (*corev1.Probe, error) {
-	if mariadb.IsHAEnabled() && !mariadb.UseStandaloneProbes() {
-		return mariadbAgentProbe(mariadb, "/liveness", mariadb.Spec.LivenessProbe)
+	if mariadb.UseStandaloneProbes() || useUserDefinedProbe(mariadb, mariadb.Spec.LivenessProbe) {
+		return mariadbProbe(mariadb, mariadb.Spec.LivenessProbe), nil
 	}
-	return mariadbProbe(mariadb, mariadb.Spec.LivenessProbe), nil
+	return mariadbAgentProbe(mariadb, "/liveness", mariadb.Spec.LivenessProbe)
 }
 
 func mariadbStartupProbe(mariadb *mariadbv1alpha1.MariaDB) (*corev1.Probe, error) {
-	if mariadb.IsHAEnabled() && !mariadb.UseStandaloneProbes() {
-		return mariadbAgentProbe(mariadb, "/liveness", mariadb.Spec.StartupProbe)
+	if mariadb.UseStandaloneProbes() || useUserDefinedProbe(mariadb, mariadb.Spec.StartupProbe) {
+		return mariadbProbe(mariadb, mariadb.Spec.StartupProbe), nil
 	}
-	return mariadbProbe(mariadb, mariadb.Spec.StartupProbe), nil
+	return mariadbAgentProbe(mariadb, "/liveness", mariadb.Spec.StartupProbe)
 }
 
 func mariadbReadinessProbe(mariadb *mariadbv1alpha1.MariaDB) (*corev1.Probe, error) {
-	if mariadb.IsHAEnabled() {
-		return mariadbAgentProbe(mariadb, "/readiness", mariadb.Spec.ReadinessProbe)
+	if useUserDefinedProbe(mariadb, mariadb.Spec.ReadinessProbe) {
+		return mariadbProbe(mariadb, mariadb.Spec.ReadinessProbe), nil
 	}
-	return mariadbProbe(mariadb, mariadb.Spec.ReadinessProbe), nil
+	return mariadbAgentProbe(mariadb, "/readiness", mariadb.Spec.ReadinessProbe)
+}
+
+// useUserDefinedProbe indicates whether the user-defined probe handler must be used instead of the agent probe.
+// This applies to the standalone topology, where users may customize the probe handlers.
+func useUserDefinedProbe(mariadb *mariadbv1alpha1.MariaDB, probe *mariadbv1alpha1.Probe) bool {
+	return !mariadb.IsHAEnabled() && probe != nil && probe.ProbeHandler != (mariadbv1alpha1.ProbeHandler{})
 }
 
 func mariadbProbe(mariadb *mariadbv1alpha1.MariaDB, probe *mariadbv1alpha1.Probe) *corev1.Probe {

@@ -10,15 +10,15 @@ import (
 
 	"github.com/google/uuid"
 	volumesnapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/docker"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/job"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
-	stsobj "github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/docker"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/job"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
+	stsobj "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	. "github.com/onsi/gomega/gstruct"
@@ -1043,6 +1043,12 @@ func getBackupWithS3Storage(key types.NamespacedName, bucket, prefix string) *ma
 	})
 }
 
+func getBackupWithABSStorage(key types.NamespacedName, containerName, prefix string) *mariadbv1alpha1.Backup {
+	return getBackupWithStorage(key, mariadbv1alpha1.BackupStorage{
+		AzureBlob: getABSStorage(containerName, prefix),
+	})
+}
+
 func getBackupFromExternalWithVolumeStorage(key types.NamespacedName) *mariadbv1alpha1.Backup {
 	return getBackupFromExternalMariaDB(key, mariadbv1alpha1.BackupStorage{
 		Volume: &mariadbv1alpha1.StorageVolumeSource{
@@ -1304,6 +1310,43 @@ func deleteMariadb(key types.NamespacedName, assertPVCDeletion bool) {
 	}, testHighTimeout, testInterval).Should(BeTrue())
 }
 
+// expectMariadbDeleted waits until a MariaDB and the child resources it owns are actually gone. Specs reusing a
+// MariaDB name across Ordered Containers must call this before the name is provisioned again: deleteMariadb only
+// waits for the MariaDB object itself, while its StatefulSet, Pods and PVCs are garbage collected asynchronously.
+func expectMariadbDeleted(key types.NamespacedName) {
+	mdb := mariadbv1alpha1.MariaDB{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      key.Name,
+			Namespace: key.Namespace,
+		},
+	}
+	listOpts := &client.ListOptions{
+		LabelSelector: klabels.SelectorFromSet(
+			labels.NewLabelsBuilder().
+				WithMariaDBSelectorLabels(&mdb).
+				Build(),
+		),
+		Namespace: key.Namespace,
+	}
+
+	By("Expecting MariaDB and its child resources to be deleted eventually")
+	Eventually(func(g Gomega) bool {
+		var currentMdb mariadbv1alpha1.MariaDB
+		g.Expect(apierrors.IsNotFound(k8sClient.Get(testCtx, key, &currentMdb))).To(BeTrue())
+
+		var sts appsv1.StatefulSet
+		g.Expect(apierrors.IsNotFound(k8sClient.Get(testCtx, key, &sts))).To(BeTrue())
+
+		var podList corev1.PodList
+		g.Expect(k8sClient.List(testCtx, &podList, listOpts)).To(Succeed())
+
+		var pvcList corev1.PersistentVolumeClaimList
+		g.Expect(k8sClient.List(testCtx, &pvcList, listOpts)).To(Succeed())
+
+		return len(podList.Items) == 0 && len(pvcList.Items) == 0
+	}, testHighTimeout, testInterval).Should(BeTrue())
+}
+
 func deleteExternalMariadb(key types.NamespacedName) {
 	By("Deleting ExternalMariaDB")
 	emdb := mariadbv1alpha1.ExternalMariaDB{
@@ -1393,6 +1436,19 @@ func executeSqlInPodByIndex(mdb *mariadbv1alpha1.MariaDB, podIndex int, query st
 	Expect(sqlClient.Exec(testCtx, query)).ToNot(HaveOccurred(), fmt.Sprintf("Could not execute query: %s.", query))
 }
 
+func queryInPodByIndex(g Gomega, mdb *mariadbv1alpha1.MariaDB, podIndex int, query string) string {
+	clientSet := sql.NewClientSet(mdb, testRefResolver)
+	sqlClient, err := clientSet.ClientForIndex(testCtx, podIndex)
+
+	g.Expect(err).ToNot(HaveOccurred(), "Could not create an internal client.")
+	defer sqlClient.Close()
+
+	var result string
+	row := sqlClient.QueryRow(testCtx, query)
+	g.Expect(row.Scan(&result)).To(Succeed(), fmt.Sprintf("Could not scan query result: %s.", query))
+	return result
+}
+
 func deletePhysicalBackup(key types.NamespacedName, deleteJobs bool) {
 	var backup mariadbv1alpha1.PhysicalBackup
 	By("Deleting PhysicalBackup")
@@ -1451,6 +1507,58 @@ func removeFinalizerAndDelete(obj client.Object) error {
 		return err
 	}
 	return k8sClient.Delete(testCtx, obj)
+}
+
+// buildTestMariaDBStandalone builds a single instance MariaDB, with neither Galera nor replication. The Service IPs
+// and the 'mdb-pitr' name are the ones provisioned by 'make net'
+// (see hack/manifests/metallb/mdb-pitr-service.yaml), so specs using this builder must reuse the 'mdb-pitr' key.
+func buildTestMariaDBStandalone(key types.NamespacedName) *mariadbv1alpha1.MariaDB {
+	return &mariadbv1alpha1.MariaDB{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      key.Name,
+			Namespace: key.Namespace,
+		},
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			Username: &testUser,
+			PasswordSecretKeyRef: &mariadbv1alpha1.GeneratedSecretKeyRef{
+				SecretKeySelector: mariadbv1alpha1.SecretKeySelector{
+					LocalObjectReference: mariadbv1alpha1.LocalObjectReference{
+						Name: testPwdKey.Name,
+					},
+					Key: testPwdSecretKey,
+				},
+			},
+			RootPasswordSecretKeyRef: mariadbv1alpha1.GeneratedSecretKeyRef{
+				SecretKeySelector: mariadbv1alpha1.SecretKeySelector{
+					LocalObjectReference: mariadbv1alpha1.LocalObjectReference{
+						Name: testPwdKey.Name,
+					},
+					Key: testPwdSecretKey,
+				},
+			},
+			Database: &testDatabase,
+			MyCnf: ptr.To(`[mariadb]
+				bind-address=*
+				default_storage_engine=InnoDB
+				binlog_format=row
+				innodb_autoinc_lock_mode=2
+				max_allowed_packet=256M`,
+			),
+			Replicas: 1,
+			Storage: mariadbv1alpha1.Storage{
+				Size:             ptr.To(resource.MustParse("300Mi")),
+				StorageClassName: "csi-hostpath-sc",
+			},
+			Service: &mariadbv1alpha1.ServiceTemplate{
+				Type: corev1.ServiceTypeLoadBalancer,
+				Metadata: &mariadbv1alpha1.Metadata{
+					Annotations: map[string]string{
+						"metallb.io/loadBalancerIPs": testCidrPrefix + ".0.56",
+					},
+				},
+			},
+		},
+	}
 }
 
 // @TODO: We have a lot of builder logic, we can split it up and allow for extension, like we do with PhysicalBackups

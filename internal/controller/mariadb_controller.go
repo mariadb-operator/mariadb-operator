@@ -10,35 +10,36 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-multierror"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	agentresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/agent/resources"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/backup"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
-	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/auth"
-	certctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/certificate"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/configmap"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/deployment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/endpoints"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera"
-	galeraresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera/resources"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/maintenance"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/pvc"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/rbac"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/secret"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/service"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/servicemonitor"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/statefulset"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/discovery"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/health"
-	kadapter "github.com/mariadb-operator/mariadb-operator/v26/pkg/kubernetes/adapter"
-	mdbpod "github.com/mariadb-operator/mariadb-operator/v26/pkg/pod"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	sts "github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
-	mdbsnapshot "github.com/mariadb-operator/mariadb-operator/v26/pkg/volumesnapshot"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	agentresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/resources"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/backup"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
+	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/auth"
+	certctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/certificate"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/configmap"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/deployment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/endpoints"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera"
+	galeraresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera/resources"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/maintenance"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pdb"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pvc"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/rbac"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/secret"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/service"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/servicemonitor"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/statefulset"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/discovery"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/health"
+	kadapter "github.com/mariadb-operator/mariadb-operator/v27/pkg/kubernetes/adapter"
+	mdbpod "github.com/mariadb-operator/mariadb-operator/v27/pkg/pod"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	sts "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
+	mdbsnapshot "github.com/mariadb-operator/mariadb-operator/v27/pkg/volumesnapshot"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
@@ -78,6 +79,7 @@ type MariaDBReconciler struct {
 	SecretReconciler         *secret.SecretReconciler
 	StatefulSetReconciler    *statefulset.StatefulSetReconciler
 	ServiceReconciler        *service.ServiceReconciler
+	PDBReconciler            *pdb.PDBReconciler
 	EndpointsReconciler      *endpoints.EndpointsReconciler
 	RBACReconciler           *rbac.RBACReconciler
 	AuthReconciler           *auth.AuthReconciler
@@ -114,7 +116,7 @@ type patcherMariaDB func(*mariadbv1alpha1.MariaDBStatus) error
 //+kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=list;watch;create;patch;delete
 //+kubebuilder:rbac:groups=apps,resources=deployments,verbs=list;watch;create;patch
 //+kubebuilder:rbac:groups=batch,resources=jobs,verbs=list;watch;create;patch;delete
-//+kubebuilder:rbac:groups=policy,resources=poddisruptionbudgets,verbs=list;watch;create;patch
+//+kubebuilder:rbac:groups=policy,resources=poddisruptionbudgets,verbs=list;watch;create;patch;delete
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings;clusterrolebindings,verbs=list;watch;create;patch
 //+kubebuilder:rbac:groups=authorization.k8s.io,resources=subjectaccessreviews,verbs=create
 //+kubebuilder:rbac:groups=authentication.k8s.io,resources=tokenreviews,verbs=create
@@ -300,16 +302,14 @@ func (r *MariaDBReconciler) reconcileSecret(ctx context.Context, mariadb *mariad
 		secretKeyRefs = append(secretKeyRefs, *mariadb.Spec.PasswordSecretKeyRef)
 	}
 
-	if mariadb.IsHAEnabled() {
-		_, agent, err := mariadb.GetDataPlaneAgent()
-		if err != nil {
-			return ctrl.Result{}, fmt.Errorf("error getting data-plane agent: %v", err)
-		}
+	_, agent, err := mariadb.GetDataPlaneAgent()
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("error getting data-plane agent: %v", err)
+	}
 
-		basicAuth := ptr.Deref(agent.BasicAuth, mariadbv1alpha1.BasicAuth{})
-		if basicAuth.Enabled && !reflect.ValueOf(agent.BasicAuth.PasswordSecretKeyRef).IsZero() {
-			secretKeyRefs = append(secretKeyRefs, agent.BasicAuth.PasswordSecretKeyRef)
-		}
+	basicAuth := ptr.Deref(agent.BasicAuth, mariadbv1alpha1.BasicAuth{})
+	if basicAuth.Enabled && !reflect.ValueOf(agent.BasicAuth.PasswordSecretKeyRef).IsZero() {
+		secretKeyRefs = append(secretKeyRefs, agent.BasicAuth.PasswordSecretKeyRef)
 	}
 	if mariadb.IsReplicationEnabled() {
 		replication := ptr.Deref(mariadb.Spec.Replication, mariadbv1alpha1.Replication{})
@@ -488,10 +488,35 @@ func (r *MariaDBReconciler) reconcilePodLabels(ctx context.Context, mariadb *mar
 }
 
 func (r *MariaDBReconciler) reconcilePodDisruptionBudget(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) (ctrl.Result, error) {
-	if mariadb.IsHAEnabled() && mariadb.Spec.PodDisruptionBudget == nil {
-		return ctrl.Result{}, r.reconcileHighAvailabilityPDB(ctx, mariadb)
+	key := client.ObjectKeyFromObject(mariadb)
+	var minAvailable, maxUnavailable *intstr.IntOrString
+	switch {
+	case mariadb.Spec.PodDisruptionBudget != nil:
+		minAvailable = mariadb.Spec.PodDisruptionBudget.MinAvailable
+		maxUnavailable = mariadb.Spec.PodDisruptionBudget.MaxUnavailable
+	case mariadb.IsHAEnabled():
+		defaultMinAvailable := intstr.FromString("50%")
+		minAvailable = &defaultMinAvailable
+	default:
+		return ctrl.Result{}, r.PDBReconciler.DeleteControlled(ctx, key, mariadb)
 	}
-	return ctrl.Result{}, r.reconcileDefaultPDB(ctx, mariadb)
+
+	selectorLabels :=
+		labels.NewLabelsBuilder().
+			WithMariaDBSelectorLabels(mariadb).
+			Build()
+	opts := builder.PodDisruptionBudgetOpts{
+		Metadata:       mariadb.Spec.InheritMetadata,
+		Key:            key,
+		MinAvailable:   minAvailable,
+		MaxUnavailable: maxUnavailable,
+		SelectorLabels: selectorLabels,
+	}
+	desiredPDB, err := r.Builder.BuildPodDisruptionBudget(opts, mariadb)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("error building PodDisruptionBudget: %v", err)
+	}
+	return ctrl.Result{}, r.PDBReconciler.Reconcile(ctx, desiredPDB)
 }
 
 func (r *MariaDBReconciler) reconcileService(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) (ctrl.Result, error) {
@@ -581,60 +606,6 @@ func (r *MariaDBReconciler) reconcileRestore(ctx context.Context, mdb *mariadbv1
 	return ctrl.Result{}, r.Create(ctx, restore)
 }
 
-func (r *MariaDBReconciler) reconcileDefaultPDB(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) error {
-	if mariadb.Spec.PodDisruptionBudget == nil {
-		return nil
-	}
-
-	key := client.ObjectKeyFromObject(mariadb)
-	var existingPDB policyv1.PodDisruptionBudget
-	if err := r.Get(ctx, key, &existingPDB); err == nil {
-		return nil
-	}
-
-	selectorLabels :=
-		labels.NewLabelsBuilder().
-			WithMariaDBSelectorLabels(mariadb).
-			Build()
-	opts := builder.PodDisruptionBudgetOpts{
-		Metadata:       mariadb.Spec.InheritMetadata,
-		Key:            key,
-		MinAvailable:   mariadb.Spec.PodDisruptionBudget.MinAvailable,
-		MaxUnavailable: mariadb.Spec.PodDisruptionBudget.MaxUnavailable,
-		SelectorLabels: selectorLabels,
-	}
-	pdb, err := r.Builder.BuildPodDisruptionBudget(opts, mariadb)
-	if err != nil {
-		return fmt.Errorf("error building PodDisruptionBudget: %v", err)
-	}
-	return r.Create(ctx, pdb)
-}
-
-func (r *MariaDBReconciler) reconcileHighAvailabilityPDB(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) error {
-	key := client.ObjectKeyFromObject(mariadb)
-	var existingPDB policyv1.PodDisruptionBudget
-	if err := r.Get(ctx, key, &existingPDB); err == nil {
-		return nil
-	}
-
-	selectorLabels :=
-		labels.NewLabelsBuilder().
-			WithMariaDBSelectorLabels(mariadb).
-			Build()
-	minAvailable := intstr.FromString("50%")
-	opts := builder.PodDisruptionBudgetOpts{
-		Metadata:       mariadb.Spec.InheritMetadata,
-		Key:            key,
-		MinAvailable:   &minAvailable,
-		SelectorLabels: selectorLabels,
-	}
-	pdb, err := r.Builder.BuildPodDisruptionBudget(opts, mariadb)
-	if err != nil {
-		return fmt.Errorf("error building PodDisruptionBudget: %v", err)
-	}
-	return r.Create(ctx, pdb)
-}
-
 func (r *MariaDBReconciler) reconcileDefaultService(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB) error {
 	key := client.ObjectKeyFromObject(mariadb)
 	ports := []corev1.ServicePort{
@@ -681,43 +652,42 @@ func (r *MariaDBReconciler) reconcileInternalService(ctx context.Context, mariad
 	if mariadb.Spec.ServicePorts != nil {
 		ports = append(ports, kadapter.ToKubernetesSlice(mariadb.Spec.ServicePorts)...)
 	}
-	if mariadb.IsHAEnabled() {
-		_, agent, err := mariadb.GetDataPlaneAgent()
-		if err != nil {
-			return fmt.Errorf("error getting data-plane agent: %v", err)
-		}
+
+	_, agent, err := mariadb.GetDataPlaneAgent()
+	if err != nil {
+		return fmt.Errorf("error getting data-plane agent: %v", err)
+	}
+	ports = append(ports, []corev1.ServicePort{
+		{
+			Name: agentresources.AgentPortName,
+			Port: agent.Port,
+		},
+		{
+			Name: agentresources.AgentProbePortName,
+			Port: agent.ProbePort,
+		},
+	}...)
+
+	if mariadb.IsGaleraEnabled() {
 		ports = append(ports, []corev1.ServicePort{
 			{
-				Name: agentresources.AgentPortName,
-				Port: agent.Port,
+				// App protocol is a fix for istio to recognize protocol before attempting MariaDB Galera cluster Pod-to-Pod communication.
+				// See: https://github.com/istio/istio/issues/38655#issuecomment-1169819447
+				Name:        galeraresources.GaleraClusterPortName,
+				Port:        galeraresources.GaleraClusterPort,
+				AppProtocol: ptr.To(galeraresources.MysqlAppProtocol),
 			},
 			{
-				Name: agentresources.AgentProbePortName,
-				Port: agent.ProbePort,
+				Name:        galeraresources.GaleraISTPortName,
+				Port:        galeraresources.GaleraISTPort,
+				AppProtocol: ptr.To(galeraresources.MysqlAppProtocol),
+			},
+			{
+				Name:        galeraresources.GaleraSSTPortName,
+				Port:        galeraresources.GaleraSSTPort,
+				AppProtocol: ptr.To(galeraresources.MysqlAppProtocol),
 			},
 		}...)
-
-		if mariadb.IsGaleraEnabled() {
-			ports = append(ports, []corev1.ServicePort{
-				{
-					// App protocol is a fix for istio to recognize protocol before attempting MariaDB Galera cluster Pod-to-Pod communication.
-					// See: https://github.com/istio/istio/issues/38655#issuecomment-1169819447
-					Name:        galeraresources.GaleraClusterPortName,
-					Port:        galeraresources.GaleraClusterPort,
-					AppProtocol: ptr.To(galeraresources.MysqlAppProtocol),
-				},
-				{
-					Name:        galeraresources.GaleraISTPortName,
-					Port:        galeraresources.GaleraISTPort,
-					AppProtocol: ptr.To(galeraresources.MysqlAppProtocol),
-				},
-				{
-					Name:        galeraresources.GaleraSSTPortName,
-					Port:        galeraresources.GaleraSSTPort,
-					AppProtocol: ptr.To(galeraresources.MysqlAppProtocol),
-				},
-			}...)
-		}
 	}
 
 	selectorLabels :=
@@ -985,7 +955,6 @@ func (r *MariaDBReconciler) setSpecDefaults(ctx context.Context, mariadb *mariad
 		backupRef := ptr.Deref(bootstrapFrom.BackupRef, mariadbv1alpha1.TypedLocalObjectReference{})
 		var physicalBackup *mariadbv1alpha1.PhysicalBackup
 
-		// TODO: integration tests
 		if bootstrapFrom.PointInTimeRecoveryRef != nil {
 			logger.V(1).Info("Defaulting bootstrapFrom with PointInTimeRecovery")
 

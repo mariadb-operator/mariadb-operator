@@ -6,18 +6,18 @@ import (
 	"path/filepath"
 	"time"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
-	metadata "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/metadata"
-	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/command"
-	galeraresources "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera/resources"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	kadapter "github.com/mariadb-operator/mariadb-operator/v26/pkg/kubernetes/adapter"
-	mdbmetadata "github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
+	metadata "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/metadata"
+	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/command"
+	galeraresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera/resources"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	kadapter "github.com/mariadb-operator/mariadb-operator/v27/pkg/kubernetes/adapter"
+	mdbmetadata "github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -76,6 +76,7 @@ func (b *Builder) BuildBackupJob(key types.NamespacedName, backup *mariadbv1alph
 		command.WithExtraOpts(backup.Spec.Args),
 	}
 	cmdOpts = append(cmdOpts, s3Opts(backup.Spec.Storage.S3)...)
+	cmdOpts = append(cmdOpts, absOpts(backup.Spec.Storage.AzureBlob)...)
 
 	cmd, err := command.NewBackupCommand(cmdOpts...)
 	if err != nil {
@@ -94,8 +95,7 @@ func (b *Builder) BuildBackupJob(key types.NamespacedName, backup *mariadbv1alph
 	if err != nil {
 		return nil, fmt.Errorf("error getting volume from Backup: %v", err)
 	}
-	// TODO: ABS support in logical backups
-	volumes, volumeMounts := jobBatchStorageVolumes(volume, backup.Spec.Storage.S3, nil, mariadb)
+	volumes, volumeMounts := jobBatchStorageVolumes(volume, backup.Spec.Storage.S3, backup.Spec.Storage.AzureBlob, mariadb)
 	affinity := ptr.Deref(backup.Spec.Affinity, mariadbv1alpha1.AffinityConfig{}).Affinity
 
 	mariadbContainer, err := b.jobMariadbContainer(
@@ -113,7 +113,7 @@ func (b *Builder) BuildBackupJob(key types.NamespacedName, backup *mariadbv1alph
 	operatorContainer, err := b.jobMariadbOperatorContainer(
 		operatorCmd,
 		volumeMounts,
-		s3Env(backup.Spec.Storage.S3),
+		append(s3Env(backup.Spec.Storage.S3), absEnv(backup.Spec.Storage.AzureBlob)...),
 		jobResources(backup.Spec.Resources),
 		mariadb,
 		b.env,
@@ -383,6 +383,7 @@ func (b *Builder) BuildRestoreJob(key types.NamespacedName, restore *mariadbv1al
 		command.WithExtraOpts(restore.Spec.Args),
 	}
 	cmdOpts = append(cmdOpts, s3Opts(restore.Spec.S3)...)
+	cmdOpts = append(cmdOpts, absOpts(restore.Spec.AzureBlob)...)
 
 	cmd, err := command.NewBackupCommand(cmdOpts...)
 	if err != nil {
@@ -398,14 +399,13 @@ func (b *Builder) BuildRestoreJob(key types.NamespacedName, restore *mariadbv1al
 	}
 
 	volume := ptr.Deref(restore.Spec.Volume, mariadbv1alpha1.StorageVolumeSource{})
-	// TODO: ABS support in logical backups
-	volumes, volumeMounts := jobBatchStorageVolumes(volume, restore.Spec.S3, nil, mariadb)
+	volumes, volumeMounts := jobBatchStorageVolumes(volume, restore.Spec.S3, restore.Spec.AzureBlob, mariadb)
 	affinity := ptr.Deref(restore.Spec.Affinity, mariadbv1alpha1.AffinityConfig{}).Affinity
 
 	operatorContainer, err := b.jobMariadbOperatorContainer(
 		operatorCmd,
 		volumeMounts,
-		s3Env(restore.Spec.S3),
+		append(s3Env(restore.Spec.S3), absEnv(restore.Spec.AzureBlob)...),
 		jobResources(restore.Spec.Resources),
 		mariadb,
 		b.env,
@@ -461,7 +461,7 @@ func (b *Builder) BuildRestoreJob(key types.NamespacedName, restore *mariadbv1al
 }
 
 type RestoreOpts struct {
-	StartGtid          *replication.Gtid
+	StartGtid          *gtid.Gtid
 	TargetRecoveryTime *time.Time
 	Volume             *mariadbv1alpha1.StorageVolumeSource
 	S3                 *mariadbv1alpha1.S3
@@ -476,7 +476,7 @@ type RestoreOpts struct {
 
 type RestoreOpt func(*RestoreOpts) error
 
-func WithStartGtid(gtid *replication.Gtid) RestoreOpt {
+func WithStartGtid(gtid *gtid.Gtid) RestoreOpt {
 	return func(opts *RestoreOpts) error {
 		opts.StartGtid = gtid
 		return nil
@@ -1106,7 +1106,7 @@ func (b *Builder) BuildSqlCronJob(key types.NamespacedName, sqlJob *mariadbv1alp
 }
 
 func backupShouldCleanupTargetFile(backup *mariadbv1alpha1.Backup) bool {
-	return backup.Spec.Storage.S3 != nil && backup.Spec.StagingStorage != nil
+	return (backup.Spec.Storage.S3 != nil || backup.Spec.Storage.AzureBlob != nil) && backup.Spec.StagingStorage != nil
 }
 
 func physicalBackupShouldCleanupTargetFile(pyhisicalBackup *mariadbv1alpha1.PhysicalBackup) bool {

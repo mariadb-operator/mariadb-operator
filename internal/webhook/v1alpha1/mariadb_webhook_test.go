@@ -3,7 +3,7 @@ package v1alpha1
 import (
 	"time"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
@@ -864,7 +864,7 @@ var _ = Describe("v1alpha1.MariaDB webhook", func() {
 					},
 					Metrics: &v1alpha1.MariadbMetrics{
 						Exporter: v1alpha1.Exporter{
-							Image:           "prom/mysqld-exporter:v0.15.1",
+							Image:           "prom/mysqld-exporter:v0.21.0",
 							ImagePullPolicy: corev1.PullIfNotPresent,
 						},
 						ServiceMonitor: v1alpha1.ServiceMonitor{

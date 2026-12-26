@@ -9,30 +9,31 @@ import (
 	certmanagerv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	"github.com/go-logr/logr"
 	volumesnapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/backup"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/auth"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/batch"
-	certctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/certificate"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/configmap"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/deployment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/endpoints"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/galera"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/maintenance"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/pvc"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/rbac"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/secret"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/service"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/servicemonitor"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/sql"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/statefulset"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/discovery"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/backup"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/auth"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/batch"
+	certctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/certificate"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/configmap"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/deployment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/endpoints"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/maintenance"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pdb"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pvc"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/rbac"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/secret"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/service"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/servicemonitor"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/sql"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/statefulset"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/discovery"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -145,6 +146,7 @@ var _ = BeforeSuite(func() {
 	configMapReconciler := configmap.NewConfigMapReconciler(client, builder)
 	statefulSetReconciler := statefulset.NewStatefulSetReconciler(client)
 	serviceReconciler := service.NewServiceReconciler(client)
+	pdbReconciler := pdb.NewPDBReconciler(client)
 	endpointsReconciler := endpoints.NewEndpointsReconciler(client, builder)
 	batchReconciler := batch.NewBatchReconciler(client, builder)
 	authReconciler := auth.NewAuthReconciler(client, builder)
@@ -220,6 +222,7 @@ var _ = BeforeSuite(func() {
 		SecretReconciler:         secretReconciler,
 		StatefulSetReconciler:    statefulSetReconciler,
 		ServiceReconciler:        serviceReconciler,
+		PDBReconciler:            pdbReconciler,
 		EndpointsReconciler:      endpointsReconciler,
 		RBACReconciler:           rbacReconciler,
 		AuthReconciler:           authReconciler,
@@ -250,6 +253,7 @@ var _ = BeforeSuite(func() {
 		AuthReconciler:           authReconciler,
 		StatefulSetReconciler:    statefulSetReconciler,
 		ServiceReconciler:        serviceReconciler,
+		PDBReconciler:            pdbReconciler,
 		DeploymentReconciler:     deployReconciler,
 		ServiceMonitorReconciler: svcMonitorReconciler,
 		CertReconciler:           certReconciler,
@@ -301,7 +305,7 @@ var _ = BeforeSuite(func() {
 		sql.WithRequeueInterval(30 * time.Second),
 		sql.WithLogSql(false),
 	}
-	err = NewUserReconciler(client, refResolver, conditionReady, sqlOpts...).SetupWithManager(testCtx, k8sManager)
+	err = NewUserReconciler(client, refResolver, conditionReady, certReconciler, sqlOpts...).SetupWithManager(testCtx, k8sManager)
 	Expect(err).ToNot(HaveOccurred())
 	err = NewGrantReconciler(client, refResolver, conditionReady, sqlOpts...).SetupWithManager(testCtx, k8sManager)
 	Expect(err).ToNot(HaveOccurred())

@@ -7,13 +7,28 @@ import (
 
 	certmanagerv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pki"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
+
+// commonNameMaxLength is the upper bound RFC 5280 sets on a common name (ub-common-name).
+// cert-manager rejects a Certificate whose commonName is longer.
+const commonNameMaxLength = 64
+
+// commonName returns the first DNS name that fits in a common name, or an empty string if none does.
+// cert-manager accepts a Certificate without commonName when it has DNS names.
+func commonName(dnsNames []string) string {
+	for _, name := range dnsNames {
+		if len(name) <= commonNameMaxLength {
+			return name
+		}
+	}
+	return ""
+}
 
 type CertOpts struct {
 	Key                   *types.NamespacedName
@@ -100,7 +115,7 @@ func (b *Builder) BuildCertificate(certOpts ...CertOpt) (*certmanagerv1.Certific
 			Duration:    &metav1.Duration{Duration: *opts.Lifetime},
 			RenewBefore: &metav1.Duration{Duration: *renewBefore},
 			DNSNames:    opts.DNSNames,
-			CommonName:  opts.DNSNames[0],
+			CommonName:  commonName(opts.DNSNames),
 			Usages:      opts.Usages,
 			IssuerRef:   *opts.IssuerRef,
 			IsCA:        false,
