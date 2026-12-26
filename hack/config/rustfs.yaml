@@ -15,14 +15,20 @@ secret:
     access_key: rustfs
     secret_key: RustFS11!
 
+config:
+  rustfs:
+    region: "us-east-1"
+    console_enable: "true"
+
 storageclass:
-  name: standard-resize
+  name: standard
   dataStorageSize: 5Gi
-  logStorageSize: 1Gi
+  logStorageSize: 10Mi
 
 resources:
   requests:
-    memory: 512Mi
+    cpu: 200m
+    memory: 128Mi
 
 tls:
   enabled: true
