@@ -1,12 +1,15 @@
 package replication
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 )
 
 func TestShouldWaitForPrimaryRole(t *testing.T) {
@@ -98,5 +101,55 @@ func TestShouldWaitForPrimaryRole(t *testing.T) {
 			}
 			assert.Equal(t, tt.want, shouldWaitForPrimaryRole(mdb, tt.primaryPodIndex))
 		})
+	}
+}
+
+func TestReconcileSkipsWhileBinlogReplayInProgress(t *testing.T) {
+	r := &ReplicationReconciler{}
+	mdb := &mariadbv1alpha1.MariaDB{
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			Replication: &mariadbv1alpha1.Replication{Enabled: true},
+		},
+		Status: mariadbv1alpha1.MariaDBStatus{
+			CurrentPrimaryPodIndex: ptr.To(0),
+			Conditions: []metav1.Condition{{
+				Type:   mariadbv1alpha1.ConditionTypeBinlogsReplayed,
+				Status: metav1.ConditionFalse,
+				Reason: mariadbv1alpha1.ConditionReasonReplayBinlogs,
+			}},
+		},
+	}
+
+	result, err := r.Reconcile(context.Background(), mdb)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.RequeueAfter != 5*time.Second {
+		t.Fatalf("expected requeue while binlog replay is in progress, got %+v", result)
+	}
+}
+
+func TestReconcileSkipsWhileBinlogReplayInError(t *testing.T) {
+	r := &ReplicationReconciler{}
+	mdb := &mariadbv1alpha1.MariaDB{
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			Replication: &mariadbv1alpha1.Replication{Enabled: true},
+		},
+		Status: mariadbv1alpha1.MariaDBStatus{
+			CurrentPrimaryPodIndex: ptr.To(0),
+			Conditions: []metav1.Condition{{
+				Type:   mariadbv1alpha1.ConditionTypeBinlogsReplayed,
+				Status: metav1.ConditionFalse,
+				Reason: mariadbv1alpha1.ConditionReasonReplayBinlogsError,
+			}},
+		},
+	}
+
+	result, err := r.Reconcile(context.Background(), mdb)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.RequeueAfter == 0 {
+		t.Fatalf("expected requeue while binlog replay is in error, got %+v", result)
 	}
 }

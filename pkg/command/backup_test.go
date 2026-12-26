@@ -1472,7 +1472,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 	}
 	startGtid := mustParseGtid(t, "0-10-1")
 	targetTime := time.Now()
-	mdbFlags := "--user=${test} --password=${test} --host=test-primary.test.svc.cluster.local --port=3306"
+	haFlags := "--user=${test} --password=${test} --host=test-1.test-internal.test.svc.cluster.local --port=3306"
 	tlsFlags := "--ssl --ssl-ca /etc/pki/ca.crt --ssl-cert /etc/pki/client.crt --ssl-key /etc/pki/client.key --ssl-verify-server-cert"
 
 	tests := []struct {
@@ -1498,6 +1498,49 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					},
 					Port: 3306,
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "error when current primary pod index is not set",
+			opts: []BackupOpt{
+				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithStartGtid(startGtid),
+				WithTargetTime(targetTime),
+				WithUserEnv("test"),
+				WithPasswordEnv("test"),
+			},
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: mdbObjectMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Replication: &mariadbv1alpha1.Replication{
+						Enabled: true,
+					},
+					Port: 3306,
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "error when Galera is enabled",
+			opts: []BackupOpt{
+				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithStartGtid(startGtid),
+				WithTargetTime(targetTime),
+				WithUserEnv("test"),
+				WithPasswordEnv("test"),
+			},
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: mdbObjectMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Galera: &mariadbv1alpha1.Galera{
+						Enabled: true,
+					},
+					Port: 3306,
+				},
 			},
 			wantErr: true,
 		},
@@ -1518,6 +1561,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					},
 					Port: 3306,
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1526,7 +1572,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
 				),
 			},
 			wantErr: false,
@@ -1551,6 +1597,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 						Enabled: true,
 					},
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1559,7 +1608,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s %s",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
 					tlsFlags,
 				),
 			},
@@ -1585,6 +1634,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					},
 					Port: 3306,
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1594,7 +1646,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 						"mariadb --binary-mode %s --log-level=debug",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
 				),
 			},
 			wantErr: false,
@@ -1643,6 +1695,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					},
 					Port: 3306,
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1651,7 +1706,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
 				),
 			},
 			wantErr: false,

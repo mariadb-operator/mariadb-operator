@@ -147,6 +147,13 @@ func (r *ReplicationReconciler) Reconcile(ctx context.Context, mdb *mariadbv1alp
 		logger.V(1).Info("Primary Pod index not found. Requeuing...")
 		return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
 	}
+	if mdb.IsReplayingBinlogs() {
+		// Binlog replay writes to the current primary Pod, which is not ready while replay is
+		// pending. Reconfiguring replication or switching the primary mid-replay would move
+		// the write target out from under the replay Job, so wait until replay completes.
+		logger.V(1).Info("Binlog replay in progress. Skipping replication reconciliation...")
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
 
 	req, err := r.NewReconcileRequest(ctx, mdb, primaryPodIndex)
 	if err != nil {

@@ -214,6 +214,13 @@ func validateBootstrapFrom(mariadb *v1alpha1.MariaDB) error {
 	if mariadb.Spec.BootstrapFrom == nil {
 		return nil
 	}
+	if mariadb.IsGaleraEnabled() && mariadb.Spec.BootstrapFrom.PointInTimeRecoveryRef != nil {
+		return field.Invalid(
+			field.NewPath("spec").Child("bootstrapFrom").Child("pointInTimeRecoveryRef"),
+			mariadb.Spec.BootstrapFrom.PointInTimeRecoveryRef,
+			"binlog replay is not supported in Galera topologies",
+		)
+	}
 	if err := mariadb.Spec.BootstrapFrom.Validate(); err != nil {
 		return field.Invalid(
 			field.NewPath("spec").Child("bootstrapFrom"),

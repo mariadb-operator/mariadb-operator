@@ -17,7 +17,6 @@ import (
 	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
 	replicationctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
-	"github.com/mariadb-operator/mariadb-operator/v27/pkg/health"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
 	jobpkg "github.com/mariadb-operator/mariadb-operator/v27/pkg/job"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
@@ -83,7 +82,6 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	if err := r.pauseGtidMode(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error preparing binlog replay: %v", err)
 	}
-	// TODO: fence MariaDB (i.e. disallow transactions) while replaying binlogs for better consistency
 
 	if err := r.reconcilePITRStagingPVC(ctx, mdb); err != nil {
 		return ctrl.Result{}, err
@@ -96,7 +94,6 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	if err := r.resumeGtidMode(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error finishing binlog replay: %v", err)
 	}
-	// TODO: un-fence MariaDB
 
 	logger.Info("Binlogs replayed")
 	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
@@ -114,12 +111,40 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	return ctrl.Result{}, nil
 }
 
+// binlogReplayTargetPodIndex returns the Pod that binlog replay writes to: the single Pod
+// in standalone topologies and the primary Pod in replication topologies. Binlog replay is
+// not supported in Galera topologies.
+func binlogReplayTargetPodIndex(mdb *mariadbv1alpha1.MariaDB) (int, error) {
+	if mdb.IsGaleraEnabled() {
+		return 0, errors.New("binlog replay is not supported in Galera topologies")
+	}
+	if !mdb.IsReplicationEnabled() {
+		return 0, nil
+	}
+	if mdb.Status.CurrentPrimaryPodIndex == nil {
+		return 0, errors.New("status.currentPrimaryPodIndex must be set")
+	}
+	return *mdb.Status.CurrentPrimaryPodIndex, nil
+}
+
+// newBinlogReplaySQLClient connects to the binlog replay target Pod directly through the
+// internal headless Service. Unlike the primary Service, that Service keeps publishing the
+// Pod's address while its readiness probe fails because binlog replay is pending.
+func (r *MariaDBReconciler) newBinlogReplaySQLClient(ctx context.Context,
+	mdb *mariadbv1alpha1.MariaDB) (*sql.Client, error) {
+	podIndex, err := binlogReplayTargetPodIndex(mdb)
+	if err != nil {
+		return nil, err
+	}
+	return sql.NewInternalClientWithPodIndex(ctx, mdb, r.RefResolver, podIndex)
+}
+
 // pauseGtidMode temporarily relaxes server settings for binlog replay:
 // - Replication: disables gtid_strict_mode on the primary.
 // - Standalone: no changes required.
 func (r *MariaDBReconciler) pauseGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
 	if mdb.IsReplicationEnabled() {
-		sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+		sqlClient, err := r.newBinlogReplaySQLClient(ctx, mdb)
 		if err != nil {
 			return fmt.Errorf("error getting SQL client: %v", err)
 		}
@@ -132,7 +157,7 @@ func (r *MariaDBReconciler) pauseGtidMode(ctx context.Context, mdb *mariadbv1alp
 // resumeGtidMode reverts the changes made by pauseGtidMode once the replay Job has completed.
 func (r *MariaDBReconciler) resumeGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
 	if mdb.IsReplicationEnabled() {
-		sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+		sqlClient, err := r.newBinlogReplaySQLClient(ctx, mdb)
 		if err != nil {
 			return fmt.Errorf("error getting SQL client: %v", err)
 		}
@@ -182,7 +207,7 @@ func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alph
 		return nil, errors.New("GTID not found")
 	}
 
-	client, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+	client, err := r.newBinlogReplaySQLClient(ctx, mdb)
 	if err != nil {
 		return nil, fmt.Errorf("error getting SQL client: %v", err)
 	}
@@ -446,20 +471,32 @@ func (r *MariaDBReconciler) shouldReconcilePITR(ctx context.Context, mdb *mariad
 	if mdb.Spec.BootstrapFrom == nil || mdb.Spec.BootstrapFrom.PointInTimeRecoveryRef == nil {
 		return false, nil
 	}
-
-	healthy, err := health.IsStatefulSetHealthy(
-		ctx,
-		r.Client,
-		client.ObjectKeyFromObject(mdb),
-		health.WithDesiredReplicas(mdb.Spec.Replicas),
-		health.WithPort(mdb.Spec.Port),
-		health.WithEndpointPolicy(health.EndpointPolicyAll),
-	)
-	if err != nil {
-		return false, fmt.Errorf("error checking MariaDB health: %v", err)
+	if mdb.IsGaleraEnabled() {
+		// Surface this as a reconcile error (Ready condition + logs) instead of silently
+		// skipping: the webhook rejects this combination, so reaching here means the
+		// webhook was bypassed or the object predates the validation.
+		return false, errors.New("binlog replay is not supported in Galera topologies")
 	}
-	if !healthy {
-		logger.V(1).Info("Some MariaDB Pods are not ready. Skipping PITR reconciliation...")
+
+	// The Pods are deliberately not ready while binlog replay is pending: their readiness
+	// probes fail to drain traffic from the server before replay. Gate on the replay target
+	// accepting connections directly through the internal headless Service instead, which
+	// keeps publishing the Pod's address while the Pod is not ready.
+	podIndex, err := binlogReplayTargetPodIndex(mdb)
+	if err != nil {
+		logger.V(1).Info("Binlog replay target Pod not set. Skipping PITR reconciliation...", "error", err)
+		return false, nil
+	}
+	sqlClient, err := sql.NewInternalClientWithPodIndex(ctx, mdb, r.RefResolver, podIndex)
+	if err != nil {
+		// Connecting pings the server, so this also covers the target not accepting connections yet.
+		logger.V(1).Info("Binlog replay target Pod is not accepting connections. Skipping PITR reconciliation...",
+			"error", err)
+		return false, nil
+	}
+	defer sqlClient.Close()
+	if err := sqlClient.Ping(ctx); err != nil {
+		logger.V(1).Info("Binlog replay target Pod is not accepting connections. Skipping PITR reconciliation...")
 		return false, nil
 	}
 	return true, nil

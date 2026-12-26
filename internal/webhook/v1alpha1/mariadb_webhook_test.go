@@ -120,6 +120,58 @@ var _ = Describe("v1alpha1.MariaDB webhook", func() {
 				false,
 			),
 			Entry(
+				"Galera with PITR bootstrap",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						Galera: &v1alpha1.Galera{
+							Enabled: true,
+							GaleraSpec: v1alpha1.GaleraSpec{
+								SST:            v1alpha1.SSTMariaBackup,
+								ReplicaThreads: 1,
+							},
+						},
+						BootstrapFrom: &v1alpha1.BootstrapFrom{
+							PointInTimeRecoveryRef: &v1alpha1.LocalObjectReference{
+								Name: "pitr-webhook",
+							},
+						},
+						Replicas: 3,
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+						},
+					},
+				},
+				true,
+			),
+			Entry(
+				"Replication with PITR bootstrap",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						Replication: &v1alpha1.Replication{
+							ReplicationSpec: v1alpha1.ReplicationSpec{
+								Primary: v1alpha1.PrimaryReplication{
+									PodIndex: func() *int { i := 0; return &i }(),
+								},
+								SyncBinlog: nil,
+							},
+							Enabled: true,
+						},
+						BootstrapFrom: &v1alpha1.BootstrapFrom{
+							PointInTimeRecoveryRef: &v1alpha1.LocalObjectReference{
+								Name: "pitr-webhook",
+							},
+						},
+						Replicas: 3,
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+						},
+					},
+				},
+				false,
+			),
+			Entry(
 				"Invalid HA",
 				&v1alpha1.MariaDB{
 					ObjectMeta: meta,

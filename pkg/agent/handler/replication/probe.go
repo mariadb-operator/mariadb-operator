@@ -3,11 +3,11 @@ package replication
 import (
 	"context"
 	"net/http"
-	"sync/atomic"
 	"time"
 
 	"github.com/go-logr/logr"
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/handler"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/agent/router"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
 	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
@@ -18,14 +18,11 @@ import (
 )
 
 type ReplicationProbe struct {
-	mariadbKey      types.NamespacedName
-	k8sClient       ctrlclient.Client
+	mariadbResolver *handler.MariaDBResolver
 	env             *environment.PodEnvironment
 	responseWriter  *mdbhttp.ResponseWriter
 	livenessLogger  logr.Logger
 	readinessLogger logr.Logger
-	// lastMaxLagSeconds caches the last max lag read from the MariaDB, used when the Kubernetes API is unreachable.
-	lastMaxLagSeconds atomic.Int64
 }
 
 var requestTimeout = 3 * time.Second
@@ -33,11 +30,10 @@ var requestTimeout = 3 * time.Second
 func NewReplicationProbe(env *environment.PodEnvironment, k8sClient ctrlclient.Client, responseWriter *mdbhttp.ResponseWriter,
 	logger *logr.Logger) router.ProbeHandler {
 	return &ReplicationProbe{
-		mariadbKey: types.NamespacedName{
+		mariadbResolver: handler.NewMariaDBResolver(k8sClient, types.NamespacedName{
 			Name:      env.MariadbName,
 			Namespace: env.PodNamespace,
-		},
-		k8sClient:       k8sClient,
+		}),
 		env:             env,
 		responseWriter:  responseWriter,
 		livenessLogger:  logger.WithName("liveness"),
@@ -144,6 +140,12 @@ func (p *ReplicationProbe) Readiness(w http.ResponseWriter, r *http.Request) {
 	k8sCtx, k8sCancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer k8sCancel()
 
+	if p.pendingBinlogReplay(k8sCtx) {
+		p.readinessLogger.Info("MariaDB has pending binlog replay")
+		p.responseWriter.WriteError(w, "MariaDB has pending binlog replay")
+		return
+	}
+
 	sqlClient, err := sql.NewLocalClientWithPodEnv(sqlCtx, p.env, sql.WithTimeout(requestTimeout))
 	if err != nil {
 		p.readinessLogger.Error(err, "error getting SQL client")
@@ -203,16 +205,26 @@ func (p *ReplicationProbe) Readiness(w http.ResponseWriter, r *http.Request) {
 	p.responseWriter.WriteOK(w, nil)
 }
 
+// pendingBinlogReplay reports whether binlog replay is pending. The resolver falls back to
+// the last known MariaDB copy when the Kubernetes API is unreachable, so an API outage does
+// not take healthy Pods out of the Services' endpoints.
+func (p *ReplicationProbe) pendingBinlogReplay(ctx context.Context) bool {
+	mdb, err := p.mariadbResolver.Get(ctx)
+	if err != nil {
+		p.readinessLogger.Error(err, "error getting MariaDB. Assuming no pending binlog replay")
+		return false
+	}
+	return mdb.HasPendingBinlogReplay()
+}
+
 func (p *ReplicationProbe) getMaxLagSeconds(ctx context.Context) int {
-	var mdb mariadbv1alpha1.MariaDB
-	if err := p.k8sClient.Get(ctx, p.mariadbKey, &mdb); err != nil {
-		maxLagSeconds := int(p.lastMaxLagSeconds.Load())
-		p.readinessLogger.Error(err, "error getting MariaDB. Using last known max replication lag", "max-seconds", maxLagSeconds)
-		return maxLagSeconds
+	mdb, err := p.mariadbResolver.Get(ctx)
+	if err != nil {
+		// No MariaDB copy has been read yet; the resolver would have returned the last
+		// known copy instead of an error.
+		p.readinessLogger.Error(err, "error getting MariaDB. Assuming no max replication lag")
+		return 0
 	}
 	replication := ptr.Deref(mdb.Spec.Replication, mariadbv1alpha1.Replication{})
-	replica := replication.Replica
-	maxLagSeconds := ptr.Deref(replica.MaxLagSeconds, 0)
-	p.lastMaxLagSeconds.Store(int64(maxLagSeconds))
-	return maxLagSeconds
+	return ptr.Deref(replication.Replica.MaxLagSeconds, 0)
 }

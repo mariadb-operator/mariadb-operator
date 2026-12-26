@@ -633,9 +633,24 @@ func (b *BackupCommand) mariadbBinlogArgs(mariadb *mariadbv1alpha1.MariaDB) ([]s
 		return nil, errors.New("startGtid must be set")
 	}
 	var connectionFlagOpts []ConnectionFlagOpt
-	// In the standalone topology the replay targets the single Pod, which is the one archiving the binary logs.
-	if !mariadb.IsHAEnabled() {
+	// Replay targets a single Pod directly through the internal headless Service, whose
+	// publishNotReadyAddresses=true keeps the Pod reachable while its readiness probe fails
+	// because binlog replay is pending. In the standalone topology the target is the single
+	// Pod, which is the one archiving the binary logs; in replication topologies it is the
+	// primary Pod. Binlog replay is not supported in Galera topologies.
+	if mariadb.IsGaleraEnabled() {
+		return nil, errors.New("binlog replay is not supported in Galera topologies")
+	}
+	if !mariadb.IsReplicationEnabled() {
 		host := statefulset.PodFQDNWithService(mariadb.ObjectMeta, 0, mariadb.InternalServiceKey().Name)
+		connectionFlagOpts = append(connectionFlagOpts, WithHostConnectionFlag(host))
+	} else {
+		if mariadb.Status.CurrentPrimaryPodIndex == nil {
+			return nil, errors.New("status.currentPrimaryPodIndex must be set")
+		}
+		host := statefulset.PodFQDNWithService(
+			mariadb.ObjectMeta, *mariadb.Status.CurrentPrimaryPodIndex, mariadb.InternalServiceKey().Name,
+		)
 		connectionFlagOpts = append(connectionFlagOpts, WithHostConnectionFlag(host))
 	}
 	connFlags, err := ConnectionFlags(&b.CommandOpts, mariadb, connectionFlagOpts...)
