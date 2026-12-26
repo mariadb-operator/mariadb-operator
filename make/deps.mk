@@ -24,17 +24,17 @@ YQ ?= $(LOCALBIN)/yq
 HELM_DOCS ?= $(LOCALBIN)/helm-docs
 
 ## Tool Versions
-KUBERNETES_VERSION ?= 1.36.x
+KUBERNETES_VERSION ?= 1.38.x
 # renovate: datasource=github-releases depName=helm/helm
 HELM_VERSION ?= v4.3.3
 # renovate: datasource=go depName=sigs.k8s.io/kind
-KIND_VERSION ?= v0.32.0
+KIND_VERSION ?= v0.33.0
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-KUBECTL_VERSION ?= v1.36.0
+KUBECTL_VERSION ?= v1.38.0
 # renovate: datasource=go depName=sigs.k8s.io/kustomize/kustomize/v5
 KUSTOMIZE_VERSION ?= v5.8.3
 # renovate: datasource=go depName=sigs.k8s.io/controller-tools
-CONTROLLER_GEN_VERSION ?= v0.21.0
+CONTROLLER_GEN_VERSION ?= v0.23.0
 # renovate: datasource=go depName=github.com/onsi/ginkgo/v2
 GINKGO_VERSION ?= v2.40.2
 # renovate: datasource=github-releases depName=golangci/golangci-lint
