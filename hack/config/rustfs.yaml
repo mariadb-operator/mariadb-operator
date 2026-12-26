@@ -22,11 +22,12 @@ config:
 storageclass:
   name: standard-resize
   dataStorageSize: 5Gi
-  logStorageSize: 1Gi
+  logStorageSize: 10Mi
 
 resources:
   requests:
-    memory: 512Mi
+    cpu: 200m
+    memory: 128Mi
 
 tls:
   enabled: true
