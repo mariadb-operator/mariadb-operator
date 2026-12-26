@@ -302,6 +302,10 @@ func (a *Archiver) getS3Client(s3 *mariadbv1alpha1.S3, env *environment.PodEnvir
 		a.logger.Info("configuring S3 SSE-C encryption")
 		minioOpts = append(minioOpts, mariadbminio.WithSSECCustomerKey(env.MariaDBOperatorS3SSECCustomerKey))
 	}
+	if s3.SSE != nil {
+		a.logger.Info("configuring S3 server-side encryption", "type", s3.SSE.Type)
+		minioOpts = append(minioOpts, mariadbminio.WithSSE(string(s3.SSE.Type), s3.SSE.KMSKeyID))
+	}
 
 	client, err := mariadbminio.NewMinioClient(a.dataDir, s3.Bucket, s3.Endpoint, minioOpts...)
 	if err != nil {

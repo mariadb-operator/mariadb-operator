@@ -35,13 +35,15 @@ var (
 	backupContentType string
 	cleanupTargetFile bool
 
-	s3           bool
-	s3Bucket     string
-	s3Endpoint   string
-	s3Region     string
-	s3TLS        bool
-	s3CACertPath string
-	s3Prefix     string
+	s3            bool
+	s3Bucket      string
+	s3Endpoint    string
+	s3Region      string
+	s3TLS         bool
+	s3CACertPath  string
+	s3Prefix      string
+	s3SSE         string
+	s3SSEKMSKeyID string
 
 	abs           bool
 	absContainer  string
@@ -89,6 +91,8 @@ func init() {
 	RootCmd.PersistentFlags().BoolVar(&s3TLS, "s3-tls", false, "Enable S3 TLS connections.")
 	RootCmd.PersistentFlags().StringVar(&s3CACertPath, "s3-ca-cert-path", "", "Path to the CA to be trusted when connecting to S3.")
 	RootCmd.PersistentFlags().StringVar(&s3Prefix, "s3-prefix", "", "S3 bucket prefix name to use.")
+	RootCmd.PersistentFlags().StringVar(&s3SSE, "s3-sse", "", "S3 server-side encryption to request on uploads: AES256 or aws:kms.")
+	RootCmd.PersistentFlags().StringVar(&s3SSEKMSKeyID, "s3-sse-kms-key-id", "", "KMS key to use with aws:kms server-side encryption.")
 
 	RootCmd.PersistentFlags().BoolVar(&abs, "abs", false, "Enable Azure Blob backup storage.")
 	RootCmd.PersistentFlags().StringVar(&absContainer, "abs-container", "backups", "Name of the container to store backups.")
@@ -233,6 +237,10 @@ func getBackupStorage(processor backup.BackupProcessor) (backup.BackupStorage, e
 		if ssecKey := os.Getenv(builder.S3SSECCustomerKey); ssecKey != "" {
 			logger.Info("configuring S3 SSE-C encryption")
 			opts = append(opts, mdbminio.WithSSECCustomerKey(ssecKey))
+		}
+		if s3SSE != "" {
+			logger.Info("configuring S3 server-side encryption", "type", s3SSE)
+			opts = append(opts, mdbminio.WithSSE(s3SSE, s3SSEKMSKeyID))
 		}
 		return backup.NewBlobBackupStorageWithS3(
 			path,

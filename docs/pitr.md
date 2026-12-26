@@ -14,6 +14,7 @@ Point-in-time recovery (PITR) is a feature that allows you to restore a MariaDB 
 - [Binary log size](#binary-log-size)
 - [Compression](#compression)
 - [Server-Side Encryption with Customer-Provided Keys (SSE-C) For S3](#server-side-encryption-with-customer-provided-keys-sse-c-for-s3)
+- [Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)](#server-side-encryption-with-s3-or-kms-managed-keys-sse-s3-sse-kms)
 - [Binlog inventory](#binlog-inventory)
 - [Binlog timeline and last recoverable time](#binlog-timeline-and-last-recoverable-time)
 - [Point-in-time restoration](#point-in-time-restoration)
@@ -306,6 +307,30 @@ spec:
 
 > [!NOTE]  
 > When replaying SSE-C encrypted binary logs via `bootstrapFrom`, the same key must be provided in the S3 configuration.
+
+## Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)
+
+You can also request SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) when the archived binary logs are uploaded. With `aws:kms`, `kmsKeyId` is optional and accepts a key ID, key ARN or alias; when omitted, S3 uses the AWS managed `aws/s3` key:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PointInTimeRecovery
+metadata:
+  name: pitr
+spec:
+  physicalBackupRef:
+    name: physicalbackup-daily
+  storage:
+    s3:
+      bucket: binlogs
+      endpoint: s3.amazonaws.com
+      region: us-east-1
+      sse:
+        type: aws:kms
+        kmsKeyId: alias/mariadb-binlogs
+```
+
+`sse` and `ssec` cannot be used together. Replaying these binary logs needs no extra configuration, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
 
 ## Binlog inventory
 

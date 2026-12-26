@@ -225,6 +225,30 @@ spec:
 > [!NOTE]
 > When restoring from SSE-C encrypted backups, the same key must be provided in the `Restore` CR or `bootstrapFrom` configuration.
 
+#### Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)
+
+If you'd rather let S3 manage the keys, you can request SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) on uploads. With `aws:kms`, `kmsKeyId` is optional and accepts a key ID, key ARN or alias; when omitted, S3 uses the AWS managed `aws/s3` key. This is useful when the bucket policy requires encrypted uploads, for example on EKS with IRSA:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  name: backup
+spec:
+  mariaDbRef:
+    name: mariadb
+  storage:
+    s3:
+      bucket: backups
+      endpoint: s3.amazonaws.com
+      region: us-east-1
+      sse:
+        type: aws:kms
+        kmsKeyId: alias/mariadb-backups
+```
+
+`sse` and `ssec` cannot be used together. No extra configuration is needed to restore these backups, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
+
 ## `Restore` CR
 
 You can easily restore a `Backup` in your `MariaDB` instance by creating the following resource:
