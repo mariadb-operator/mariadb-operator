@@ -88,7 +88,7 @@ var standaloneCommand = &cobra.Command{
 			os.Exit(1)
 		}
 
-		probeServer, err := getStandaloneProbeServer(env, logger.WithName("probe"))
+		probeServer, err := getStandaloneProbeServer(env, k8sClient, logger.WithName("probe"))
 		if err != nil {
 			logger.Error(err, "Error creating probe server")
 			os.Exit(1)
@@ -148,9 +148,11 @@ var standaloneCommand = &cobra.Command{
 	},
 }
 
-func getStandaloneProbeServer(env *environment.PodEnvironment, logger logr.Logger) (*server.Server, error) {
+func getStandaloneProbeServer(env *environment.PodEnvironment, k8sClient client.Client,
+	logger logr.Logger) (*server.Server, error) {
 	handler := standalonehandler.NewStandaloneProbe(
 		env,
+		k8sClient,
 		mdbhttp.NewResponseWriter(&logger),
 		&logger,
 	)

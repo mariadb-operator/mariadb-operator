@@ -479,6 +479,8 @@ As you can see, the restoration process includes the following steps:
    2. Pull the binary logs in the timeline into a [staging area](#staging-storage).
    3. Replay the binary logs using [mariadb-binlog](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog) from the GTID position of the base backup up to the `targetRecoveryTime`.
 
+While a binlog replay is pending, the readiness probes of all the `MariaDB` Pods fail, so the Pods are removed from the Services' endpoints and stop accepting new traffic through them, avoiding GTID conflicts with live transactions. The replay itself targets the primary Pod (the single Pod in standalone topologies) directly through the internal headless Service, which keeps publishing the Pod's address while the Pod is not ready, so the operator and the replay Job can still connect. The Pods become ready again once the `BinlogsReplayed` condition is `True`. Note that this drains traffic through the Services only; it does not make the server read-only, and existing connections can still write.
+
 After having completed the restoration process, the following status conditions will be available for you to inspect the restoration process:
 
 ```bash

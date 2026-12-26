@@ -371,6 +371,19 @@ func (c *Client) Close() error {
 	return c.db.Close()
 }
 
+// Ping reports whether the server accepts connections. When the caller's context has no
+// deadline, Ping bounds the check to 5 seconds, so readiness checks report consistently
+// and never hang on a stuck server.
+func (c *Client) Ping(ctx context.Context) error {
+	pingCtx := ctx
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		pingCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+	}
+	return c.db.PingContext(pingCtx)
+}
+
 func (c *Client) Exec(ctx context.Context, sql string, args ...any) error {
 	_, err := c.db.ExecContext(ctx, sql, args...)
 	return err
