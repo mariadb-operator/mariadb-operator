@@ -349,7 +349,7 @@ func TestMariadbPodMeta(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error building MariaDB Pod template: %v", err)
 			}
-			assertObjectMeta(t, &podTpl.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
+			assertPodMeta(t, &podTpl.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
 		})
 	}
 }
@@ -569,7 +569,7 @@ func TestMaxScalePodMeta(t *testing.T) {
 				t.Fatalf("unexpected error building MaxScale Pod template: %v", err)
 			}
 
-			assertObjectMeta(t, &podTpl.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
+			assertPodMeta(t, &podTpl.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
 		})
 	}
 }

@@ -344,7 +344,7 @@ func TestMariaDBStatefulSetMeta(t *testing.T) {
 				t.Fatalf("unexpected error building MariaDB StatefulSet: %v", err)
 			}
 			assertObjectMeta(t, &sts.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
-			assertObjectMeta(t, &sts.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &sts.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -612,7 +612,7 @@ func TestMaxScaleStatefulSetMeta(t *testing.T) {
 				t.Fatalf("unexpected error building MaxScale StatefulSet: %v", err)
 			}
 			assertObjectMeta(t, &sts.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
-			assertObjectMeta(t, &sts.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &sts.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }

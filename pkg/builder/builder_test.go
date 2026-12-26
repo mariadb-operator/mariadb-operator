@@ -60,6 +60,16 @@ func assertObjectMeta(t *testing.T, objMeta *metav1.ObjectMeta, wantLabels, want
 	}
 }
 
+func assertPodMeta(t *testing.T, objMeta *metav1.ObjectMeta, wantLabels, wantAnnotations map[string]string) {
+	t.Helper()
+	labels := make(map[string]string, len(wantLabels)+1)
+	for k, v := range wantLabels {
+		labels[k] = v
+	}
+	labels["app.kubernetes.io/managed-by"] = "mariadb-operator"
+	assertObjectMeta(t, objMeta, labels, wantAnnotations)
+}
+
 func assertMeta(t *testing.T, meta *mariadbv1alpha1.Metadata, wantLabels, wantAnnotations map[string]string) {
 	if meta == nil {
 		t.Fatal("expecting metadata to not be nil")
