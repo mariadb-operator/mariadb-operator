@@ -54,15 +54,7 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		result, err := r.reconcileReplayBinlogsError(ctx, mdb, logger)
 
 		if errors.Is(err, errSkipBinlogReplay) {
-			if !mdb.HasSkippedBinlogReplay() {
-				if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
-					condition.SetReplayBinlogsSkipped(status)
-					return nil
-				}); err != nil {
-					return ctrl.Result{}, fmt.Errorf("error patching MariaDB status: %v", err)
-				}
-			}
-			return ctrl.Result{}, nil
+			return ctrl.Result{}, r.reconcileSkippedBinlogReplay(ctx, mdb, logger)
 		}
 		if !result.IsZero() || err != nil {
 			return result, err
@@ -99,6 +91,9 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	if err := replicationctrl.ResumeGtidStrictMode(ctx, mdb, sqlClient, r.Client, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error resuming gtid_strict_mode: %v", err)
 	}
+	if err := r.reconcileReplUserAfterReplay(ctx, mdb, logger); err != nil {
+		return ctrl.Result{}, err
+	}
 
 	logger.Info("Binlogs replayed")
 	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
@@ -114,6 +109,40 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		return ctrl.Result{}, fmt.Errorf("error cleaning up PITR stating PVC: %v", err)
 	}
 	return ctrl.Result{}, nil
+}
+
+func (r *MariaDBReconciler) reconcileSkippedBinlogReplay(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+	if mdb.HasSkippedBinlogReplay() {
+		return nil
+	}
+	if err := r.reconcileReplUserAfterReplay(ctx, mdb, logger); err != nil {
+		return err
+	}
+	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
+		condition.SetReplayBinlogsSkipped(status)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("error patching MariaDB status: %v", err)
+	}
+	return nil
+}
+
+// reconcileReplUserAfterReplay binlogs the replication user the primary was configured with while the replay was pending.
+func (r *MariaDBReconciler) reconcileReplUserAfterReplay(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+	if !mdb.IsReplicationEnabled() {
+		return nil
+	}
+	sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+	if err != nil {
+		return fmt.Errorf("error getting SQL client: %v", err)
+	}
+	defer sqlClient.Close()
+
+	logger.Info("Reconciling replication user after binlog replay")
+	if err := r.ReplicationReconciler.ReconcileReplUser(ctx, mdb, sqlClient, logger); err != nil {
+		return fmt.Errorf("error reconciling replication user after binlog replay: %v", err)
+	}
+	return nil
 }
 
 func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alpha1.MariaDB,

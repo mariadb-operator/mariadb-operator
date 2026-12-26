@@ -308,6 +308,15 @@ func (r *ReplicationReconciler) ReconcileReplicationInPod(ctx context.Context, r
 			logger.V(1).Info("error getting current primary client", "err", err, "pod", pod)
 			return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 		}
+		if opts := primaryClientOpts(req.mariadb); len(opts) > 0 {
+			unlogged, err := sql.NewInternalClientWithPodIndex(ctx, req.mariadb, r.refResolver, primaryPodIndex, opts...)
+			if err != nil {
+				logger.V(1).Info("error getting current primary client", "err", err, "pod", pod)
+				return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+			}
+			defer unlogged.Close()
+			client = unlogged
+		}
 
 		if err := topology.ConfigurePrimary(ctx, client); err != nil {
 			return ctrl.Result{}, fmt.Errorf("error configuring primary: %v", err)
@@ -404,6 +413,20 @@ func shouldWaitForPrimaryRole(mariadb *mariadbv1alpha1.MariaDB, primaryPodIndex 
 	replStatus := ptr.Deref(mariadb.Status.Replication, mariadbv1alpha1.ReplicationStatus{})
 	_, ok := replStatus.Roles[statefulset.PodName(mariadb.ObjectMeta, primaryPodIndex)]
 	return !ok
+}
+
+// primaryClientOpts keeps the primary's writes out of the binlog until a pending replay has taken the GTIDs after the base backup.
+func primaryClientOpts(mariadb *mariadbv1alpha1.MariaDB) []sql.Opt {
+	if !mariadb.HasPendingBinlogReplay() {
+		return nil
+	}
+	return []sql.Opt{sql.WithParams(map[string]string{"sql_log_bin": "0"})}
+}
+
+// ReconcileReplUser writes the replication user on the primary the client is connected to, binlogged.
+func (r *ReplicationReconciler) ReconcileReplUser(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB, client *sql.Client,
+	logger logr.Logger) error {
+	return newUserSqlReconciler(mariadb, r.refResolver, logger).reconcileReplUserSql(ctx, client)
 }
 
 func shouldSkipPrimaryReconciliation(mariadb *mariadbv1alpha1.MariaDB, replRoles map[string]mariadbv1alpha1.ReplicationRole,
