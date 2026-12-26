@@ -12,7 +12,7 @@ mode:
 secret:
   rustfs:
     access_key: rustfs
-    secret_key: Rustfs11!
+    secret_key: RustFS11!
 
 config:
   rustfs:

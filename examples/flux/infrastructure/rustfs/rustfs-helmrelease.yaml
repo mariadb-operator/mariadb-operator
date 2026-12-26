@@ -21,7 +21,7 @@ spec:
     secret:
       rustfs:
         access_key: rustfs
-        secret_key: Rustfs11!
+        secret_key: RustFS11!
 
     storageclass:
       name: standard-resize

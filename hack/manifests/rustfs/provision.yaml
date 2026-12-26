@@ -43,9 +43,9 @@ spec:
                   key: RUSTFS_SECRET_KEY
             # Development-only credentials, matching examples/manifests/config/rustfs-secret.yaml.
             - name: APP_SECRET_KEY
-              value: Rustfs11!
+              value: RustFS11!
             - name: CONSOLE_SECRET_KEY
-              value: Rustfs11!
+              value: RustFS11!
           volumeMounts:
             - name: ca
               mountPath: /ca
