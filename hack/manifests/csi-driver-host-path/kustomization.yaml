@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Sidecar RBAC for csi-driver-host-path, vendored from the upstream tags
+# matching the sidecar images in deploy/kubernetes-latest/hostpath/
+# (see hack/install_csi_driver_host_path.sh). Applied with
+# `kubectl apply --kustomize`, which adds the same common labels
+# deploy.sh used to add. Do not edit: refresh together with the
+# CSI_DRIVER_HOST_PATH_VERSION pin.
+commonLabels:
+  app.kubernetes.io/instance: hostpath.csi.k8s.io
+  app.kubernetes.io/part-of: csi-driver-host-path
+
+resources:
+  - attacher.yaml
+  - provisioner.yaml
+  - resizer.yaml
+  - snapshotter.yaml

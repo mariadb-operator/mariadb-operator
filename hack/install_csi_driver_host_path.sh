@@ -7,36 +7,34 @@ if [ -z "$CSI_DRIVER_HOST_PATH_VERSION" ]; then
   exit 1
 fi
 
-if [ -d "csi-driver-host-path" ]; then
-  rm -rf csi-driver-host-path
-fi
+# Upstream ships no Helm chart and no kustomization: deploy/kubernetes-latest/
+# is raw YAML plus a deploy.sh that curls the sidecar RBAC manifests from
+# raw.githubusercontent.com at runtime. Install the same objects with
+# kubectl/kustomize instead: the RBAC is vendored in
+# hack/manifests/csi-driver-host-path/ (matching the sidecar image tags in
+# the pinned release's hostpath manifests) and the driver manifests are
+# taken from the pinned release tarball.
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 
-# Fetch the pinned release as a tarball (no clone, no vendored manifests).
-# The RBAC manifests for the sidecars are still fetched by deploy.sh at
-# runtime, so patch its curl to fail loudly on HTTP errors instead of
-# writing an error page that surfaces as a malformed-YAML error.
-TARBALL=$(mktemp)
-trap 'rm -f "$TARBALL"' EXIT
+WORK_DIR=$(mktemp -d)
+trap 'rm -rf "$WORK_DIR"' EXIT
+
 curl --fail --retry 3 --silent --location \
-  -o "$TARBALL" \
+  -o "$WORK_DIR/csi-driver-host-path.tar.gz" \
   "https://codeload.github.com/kubernetes-csi/csi-driver-host-path/tar.gz/refs/tags/$CSI_DRIVER_HOST_PATH_VERSION"
-mkdir csi-driver-host-path
-tar -xzf "$TARBALL" -C csi-driver-host-path --strip-components=1
-DEPLOY_SCRIPT=$(readlink -f csi-driver-host-path/deploy/kubernetes-latest/deploy.sh)
-sed -i 's/run curl "/run curl --fail --retry 5 --retry-delay 2 "/' "$DEPLOY_SCRIPT"
+tar -xzf "$WORK_DIR/csi-driver-host-path.tar.gz" -C "$WORK_DIR" --strip-components=1
 
-# deploy.sh is idempotent (kubectl apply throughout), so retry it on
-# transient download/apply failures.
-for attempt in $(seq 1 3); do
-  if ./csi-driver-host-path/deploy/kubernetes-latest/deploy.sh; then
-    break
-  fi
-  if [ "$attempt" -eq 3 ]; then
-    echo "csi-driver-host-path deploy failed after 3 attempts" >&2
-    exit 1
-  fi
-  echo "Retrying csi-driver-host-path deploy (attempt $attempt)..."
-  sleep 10
-done
+${KUBECTL:-kubectl} apply --kustomize "$SCRIPT_DIR/manifests/csi-driver-host-path"
 
-kubectl apply -f ./csi-driver-host-path/examples/csi-storageclass.yaml
+# csi-hostpath-testing.yaml (the socat test driver) is intentionally not
+# applied: it is marked "only for testing purposes" upstream and nothing
+# here uses it.
+${KUBECTL:-kubectl} apply -f "$WORK_DIR/deploy/kubernetes-latest/hostpath/csi-hostpath-driverinfo.yaml"
+${KUBECTL:-kubectl} apply -f "$WORK_DIR/deploy/kubernetes-latest/hostpath/csi-hostpath-plugin.yaml"
+${KUBECTL:-kubectl} apply -f "$WORK_DIR/deploy/kubernetes-latest/hostpath/csi-hostpath-snapshotclass.yaml"
+${KUBECTL:-kubectl} apply -f "$WORK_DIR/examples/csi-storageclass.yaml"
+
+${KUBECTL:-kubectl} wait -n default \
+  --for=condition=ready pod \
+  --selector=app.kubernetes.io/name=csi-hostpathplugin \
+  --timeout=300s
