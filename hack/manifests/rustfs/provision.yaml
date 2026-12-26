@@ -5,7 +5,6 @@ metadata:
   namespace: rustfs
 spec:
   backoffLimit: 3
-  ttlSecondsAfterFinished: 300
   template:
     spec:
       restartPolicy: Never

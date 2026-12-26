@@ -9,6 +9,7 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: rustfs
+      # renovate: datasource=helm depName=rustfs registryUrl=https://charts.rustfs.com
       version: "1.1.0"
   interval: 1h0m0s
   values:
@@ -22,6 +23,11 @@ spec:
       rustfs:
         access_key: rustfs
         secret_key: RustFS11!
+
+    config:
+      rustfs:
+        region: "us-east-1"
+        console_enable: "true"
 
     storageclass:
       name: standard
