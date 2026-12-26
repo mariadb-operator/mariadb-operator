@@ -159,7 +159,7 @@ func (p *LogicalBackupProcessor) parseDateInBackupFile(fileName string) (time.Ti
 	if len(parts) != 3 && len(parts) != 4 {
 		return time.Time{}, fmt.Errorf("invalid backup file name: %s", fileName)
 	}
-	return ParseBackupDate(parts[1])
+	return parseBackupFileNameDate(parts[1])
 }
 
 // PhysicalBackupProcessor processes physical backups.

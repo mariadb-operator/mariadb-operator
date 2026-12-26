@@ -71,6 +71,18 @@ func TestLogicalGetTargetFile(t *testing.T) {
 			wantErr:        false,
 		},
 		{
+			name: "mixed legacy and colon-free dates",
+			backupFiles: []string{
+				"backup.2023-12-18T15:58:00Z.sql",
+				"backup.2023-12-18T15-58-30Z.sql",
+				"backup.2023-12-18T16:00:00Z.sql",
+				"backup.2023-12-18T16-01-00Z.sql",
+			},
+			targetRecovery: mustParseDate(t, "2023-12-18T15:59:00Z"),
+			wantFile:       "backup.2023-12-18T15-58-30Z.sql",
+			wantErr:        false,
+		},
+		{
 			name: "target before backups",
 			backupFiles: []string{
 				"backup.2023-12-18T15:58:00Z.sql",
@@ -343,6 +355,21 @@ func TestLogicalIsValidBackupFile(t *testing.T) {
 			name:       "valid with bzip2 compression",
 			backupFile: "backup.2023-12-18T16:14:00Z.sql.bz2",
 			wantValid:  true,
+		},
+		{
+			name:       "valid without colons",
+			backupFile: "backup.2023-12-18T16-14-00Z.sql",
+			wantValid:  true,
+		},
+		{
+			name:       "valid without colons with gzip compression",
+			backupFile: "backup.2023-12-18T16-14-00Z.sql.gz",
+			wantValid:  true,
+		},
+		{
+			name:       "invalid date without colons",
+			backupFile: "backup.2023-12-18T16-14Z.sql",
+			wantValid:  false,
 		},
 	}
 
