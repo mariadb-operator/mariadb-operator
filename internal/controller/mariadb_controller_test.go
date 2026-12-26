@@ -11,10 +11,12 @@ import (
 	. "github.com/onsi/gomega/gstruct"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv1 "k8s.io/api/autoscaling/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -130,6 +132,38 @@ var _ = Describe("MariaDB", Label("basic"), func() {
 			}
 			return condition.Status == metav1.ConditionFalse && condition.Reason == mariadbv1alpha1.ConditionReasonSuspended
 		})
+	})
+
+	It("should expose a selector in the scale subresource", func() {
+		var mdb mariadbv1alpha1.MariaDB
+		By("Getting MariaDB")
+		Expect(k8sClient.Get(testCtx, testMdbkey, &mdb)).To(Succeed())
+
+		By("Expecting the scale subresource to eventually have a selector")
+		var scale autoscalingv1.Scale
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.SubResource("scale").Get(testCtx, &mdb, &scale)).To(Succeed())
+			g.Expect(scale.Status.Selector).NotTo(BeEmpty())
+		}, testTimeout, testInterval).Should(Succeed())
+
+		By("Expecting the selector to match only the StatefulSet Pods")
+		selector, err := labels.Parse(scale.Status.Selector)
+		Expect(err).ToNot(HaveOccurred())
+
+		var sts appsv1.StatefulSet
+		Expect(k8sClient.Get(testCtx, testMdbkey, &sts)).To(Succeed())
+
+		var podList corev1.PodList
+		Expect(k8sClient.List(
+			testCtx,
+			&podList,
+			client.InNamespace(testMdbkey.Namespace),
+			client.MatchingLabelsSelector{Selector: selector},
+		)).To(Succeed())
+		Expect(podList.Items).To(HaveLen(int(mdb.Spec.Replicas)))
+		for _, pod := range podList.Items {
+			Expect(metav1.IsControlledBy(&pod, &sts)).To(BeTrue(), "Pod '%s' is not controlled by the StatefulSet", pod.Name)
+		}
 	})
 
 	It("should reconcile", func() {

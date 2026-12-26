@@ -12,6 +12,7 @@ This documentation aims to provide guidance on various configuration aspects acr
 - [Passwords](#passwords)
 - [External resources](#external-resources)
 - [Probes](#probes)
+- [Vertical Pod Autoscaler](#vertical-pod-autoscaler)
 <!-- /toc -->
 
 ## my.cnf
@@ -204,3 +205,25 @@ spec:
 ```
 
 There isn't an universally correct default value for these thresholds, so we recommend determining your own based on factors like the compute resources, network, storage, and other aspects of the environment where your `MariaDB` and `MaxScale` instances are running.
+
+## Vertical Pod Autoscaler
+
+`MariaDB` and `MaxScale` expose the [scale subresource](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#scale-subresource) with a label selector of their `Pods` in `status.selector`, so a [VerticalPodAutoscaler](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler) can target them:
+
+```yaml
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: mariadb-galera
+spec:
+  targetRef:
+    apiVersion: k8s.mariadb.com/v1alpha1
+    kind: MariaDB
+    name: mariadb-galera
+  updatePolicy:
+    updateMode: "Off"
+```
+
+Target the `MariaDB` or `MaxScale` resource, not its `StatefulSet`: the VPA only accepts the topmost controller of the `Pods`.
+
+With `updateMode: "Off"`, the VPA only publishes recommendations in its status, and you apply them to `spec.resources`, which rolls out the change following the [update strategy](./updates.md). Other update modes make the VPA change the `Pods` itself, by eviction or in-place resize, bypassing the update strategy.
