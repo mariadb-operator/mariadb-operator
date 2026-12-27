@@ -1816,7 +1816,7 @@ _Appears in:_
 | `address` _string_ | Address is the network address of the MariaDB server. |  | Required: \{\} <br /> |
 | `port` _integer_ | Port is the network port of the MariaDB server. If not provided, it defaults to 3306. |  | Optional: \{\} <br /> |
 | `protocol` _string_ | Protocol is the MaxScale protocol to use when communicating with this MariaDB server. If not provided, it defaults to MariaDBBackend. |  | Optional: \{\} <br /> |
-| `maintenance` _boolean_ | Maintenance indicates whether the server is in maintenance mode. |  | Optional: \{\} <br /> |
+| `maintenance` _boolean_ | Maintenance indicates whether the server is in maintenance mode. When not specified,<br />the operator manages the maintenance state: it puts the server in maintenance while a<br />binlog replay is pending on the related MariaDB, and clears it once the replay completes. |  | Optional: \{\} <br /> |
 | `params` _object (keys:string, values:string)_ | Params defines extra parameters to pass to the server.<br />Any parameter supported by MaxScale may be specified here. See reference:<br />https://mariadb.com/kb/en/mariadb-maxscale-2308-mariadb-maxscale-configuration-guide/#server_1. |  | Optional: \{\} <br /> |
 
 

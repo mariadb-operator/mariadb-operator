@@ -315,6 +315,8 @@ maxscale-repl   False   Switching primary to 'mariadb-repl-1'   mariadb-repl-0  
 
 ## Server maintenance
 
+When `maintenance` is not specified for a server, the operator manages its maintenance state: while a binlog replay is pending on the related `MariaDB` (for example, when a `MariaDB` is recreated and bootstrapped from a `PointInTimeRecovery`), all such servers are put in maintenance mode so MaxScale stops routing writes to them — the MariaDB Pods' readiness probes do not fence MaxScale, which reaches the Pods through the internal headless Service — and the maintenance state is cleared once the replay completes. Setting `maintenance: true` or `maintenance: false` explicitly opts the server out of this management.
+
 You can put servers in maintenance mode by setting the server field `maintenance=true`:
 
 ```yaml

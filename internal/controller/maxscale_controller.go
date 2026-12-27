@@ -28,6 +28,7 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/hash"
 	mxsclient "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/client"
 	mxsconfig "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/config"
+	mxsstate "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/state"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pod"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 	stsobj "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
@@ -167,6 +168,13 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		{
 			name:      "StatefulSet Ready",
 			reconcile: r.ensureStatefulSetReady,
+		},
+		// After StatefulSet Ready: the fence needs a healthy MaxScale Pod client.
+		// The Auth phase above does not block this while a replay is pending when
+		// the auth Users already exist (see reconcileAuth).
+		{
+			name:      "Server Maintenance (pending binlog replay)",
+			reconcile: r.reconcilePendingBinlogReplayServerMaintenance,
 		},
 		{
 			name:      "Client",
@@ -688,6 +696,29 @@ type maxscaleAuthReconcileItem struct {
 	grants []auth.GrantOpts
 }
 
+// authUsersExist reports whether every User CR that auth generation would create
+// already exists. When it does, reconcileAuth has no remaining work of its own.
+func (r *MaxScaleReconciler) authUsersExist(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
+	names := []string{
+		mxs.Spec.Auth.ClientUsername,
+		mxs.Spec.Auth.ServerUsername,
+		mxs.Spec.Auth.MonitorUsername,
+	}
+	if mxs.Spec.Config.Sync != nil && mxs.Spec.Auth.SyncUsername != nil {
+		names = append(names, *mxs.Spec.Auth.SyncUsername)
+	}
+	for _, name := range names {
+		var user mariadbv1alpha1.User
+		if err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: mxs.Namespace}, &user); err != nil {
+			if apierrors.IsNotFound(err) {
+				return false, nil
+			}
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 func (r *MaxScaleReconciler) reconcileAuth(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
 	mxs := req.mxs
 	logger := log.FromContext(ctx).WithName("auth").V(1)
@@ -701,19 +732,27 @@ func (r *MaxScaleReconciler) reconcileAuth(ctx context.Context, req *requestMaxS
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error getting MariaDB: %v", err)
 	}
+	// Authentication has already been configured manually.
+	if !ptr.Deref(mxs.Spec.Auth.Generate, false) {
+		return ctrl.Result{}, nil
+	}
+
 	// This prevents:
 	// - MaxScale and MariaDB provisioning from happening in parallel.
 	// - Performing writes in mysql.user and  mysql.maxscale_config  (related to auth and monitor respectively)
 	// before MariaDB is fully configured and restored.
 	// - Provision MaxScale in the middle of a point-in-time restoration.
+	// When the auth Users already exist (e.g. the MariaDB was recreated and is
+	// bootstrapping from a PITR), skip the gate: reconciling them is a no-op here
+	// and the SQL writes are gated separately by the SQL reconciler. Blocking here
+	// would also prevent later phases, such as fencing servers in maintenance
+	// while binlog replay is pending, from ever running.
 	if mariadb.HasPendingHATopologyConfiguration() || mariadb.HasPendingBinlogReplay() {
+		if auth, err := r.authUsersExist(ctx, mxs); err == nil && auth {
+			return ctrl.Result{}, nil
+		}
 		logger.Info("Waiting for MariaDB to be fully configured and restored. Requeuing...")
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
-	}
-
-	// Authentication has already been configured manually.
-	if !ptr.Deref(mxs.Spec.Auth.Generate, false) {
-		return ctrl.Result{}, nil
 	}
 
 	clientKey := types.NamespacedName{
@@ -1322,6 +1361,88 @@ func (r *MaxScaleReconciler) reconcileServers(ctx context.Context, req *requestM
 		}
 	}
 	return ctrl.Result{}, err
+}
+
+// desiredServerMaintenance returns the maintenance state a server should be in while
+// binlog replay is pending: the explicit spec value when set, otherwise the pending state.
+func desiredServerMaintenance(srv *mariadbv1alpha1.MaxScaleServer, pendingBinlogReplay bool) bool {
+	if srv.Maintenance != nil {
+		return *srv.Maintenance
+	}
+	return pendingBinlogReplay
+}
+
+// reconcilePendingBinlogReplayServerMaintenance fences MaxScale traffic while a binlog
+// replay is pending on the related MariaDB. The readiness probes that drain the MariaDB
+// Pods do not stop MaxScale, which reaches the Pods through the internal headless
+// Service, so without maintenance the router would keep accepting writes that advance
+// GTIDs during the replay. Servers whose maintenance state was not explicitly specified
+// (spec.servers[].maintenance unset) are put in maintenance while the replay is pending
+// and taken out of maintenance once it completes; servers with an explicit maintenance
+// value are left to that value. Galera is excluded: binlog replay is not supported there.
+func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServerMaintenance(ctx context.Context,
+	req *requestMaxScale) (ctrl.Result, error) {
+	if req.mxs.Spec.MariaDBRef == nil {
+		return ctrl.Result{}, nil
+	}
+	mdb, err := r.getMariaDB(ctx, req)
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			// The MariaDB is being deleted or recreated. Keep the current server
+			// state; the next reconcile, once it exists again, applies the fence.
+			return ctrl.Result{}, nil
+		}
+		return ctrl.Result{}, err
+	}
+	if mdb.IsGaleraEnabled() {
+		return ctrl.Result{}, nil
+	}
+	// Obtain the client here, before the Client phase: this phase runs before Auth,
+	// whose pending-binlog-replay gate would otherwise short-circuit the loop.
+	client, err := r.healthyClient(ctx, req.mxs)
+	if err != nil {
+		log.FromContext(ctx).V(1).Info("Unable to get healthy MaxScale Pod client. Requeuing...", "err", err)
+		return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
+	}
+
+	pending := mdb.HasPendingBinlogReplay()
+	previousIdx, err := client.Server.ListIndex(ctx)
+	if err != nil {
+		return ctrl.Result{}, fmt.Errorf("error getting server index: %v", err)
+	}
+	currentIdx := req.mxs.ServerIndex()
+	mxsApi := newMaxScaleAPI(req.mxs, client, r.RefResolver)
+
+	for _, id := range ds.Keys(currentIdx) {
+		srv, err := ds.Get(currentIdx, id)
+		if err != nil {
+			log.FromContext(ctx).Error(err, "error getting server to update maintenance state", "server", id)
+			continue
+		}
+		desired := desiredServerMaintenance(&srv, pending)
+		current, err := ds.Get(previousIdx, id)
+		if err != nil {
+			// The server does not exist in MaxScale yet; reconcileServers owns its
+			// creation and initial state. Do not set maintenance on a missing server.
+			continue
+		}
+		if mxsstate.InMaintenance(current.Attributes.State) == desired {
+			continue
+		}
+		if err := mxsApi.updateServerStateForMaintenance(ctx, &srv, desired); err != nil {
+			return ctrl.Result{}, fmt.Errorf("error updating server maintenance state: %v", err)
+		}
+		log.FromContext(ctx).Info("Updated server maintenance state for pending binlog replay",
+			"server", id, "pending-binlog-replay", pending, "maintenance", desired)
+	}
+
+	// While a replay is pending, keep polling: the MariaDB watch covers the common
+	// completion transition, but a missed event must not leave servers fenced (or
+	// unfenced) until the next periodic requeue.
+	if pending {
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+	return ctrl.Result{}, nil
 }
 
 func (r *MaxScaleReconciler) reconcileChangedMonitor(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {

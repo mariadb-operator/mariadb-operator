@@ -71,7 +71,12 @@ func (m *maxScaleAPI) patchServer(ctx context.Context, srv *mariadbv1alpha1.MaxS
 }
 
 func (m *maxScaleAPI) updateServerState(ctx context.Context, srv *mariadbv1alpha1.MaxScaleServer) error {
-	if srv.Maintenance {
+	return m.updateServerStateForMaintenance(ctx, srv, srv.IsMaintenance())
+}
+
+func (m *maxScaleAPI) updateServerStateForMaintenance(ctx context.Context, srv *mariadbv1alpha1.MaxScaleServer,
+	maintenance bool) error {
+	if maintenance {
 		return m.client.Server.SetMaintenance(ctx, srv.Name)
 	}
 	return m.client.Server.ClearMaintenance(ctx, srv.Name)
