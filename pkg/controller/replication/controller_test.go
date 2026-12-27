@@ -3,7 +3,6 @@ package replication
 import (
 	"context"
 	"testing"
-	"time"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
@@ -124,8 +123,10 @@ func TestReconcileSkipsWhileBinlogReplayInProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.RequeueAfter != 5*time.Second {
-		t.Fatalf("expected requeue while binlog replay is in progress, got %+v", result)
+	// A zero Result lets the MariaDB phase loop continue to the PITR phase, which owns
+	// completing the replay; a requeue here would short-circuit the loop before PITR.
+	if !result.IsZero() {
+		t.Fatalf("expected zero result while binlog replay is in progress, got %+v", result)
 	}
 }
 
@@ -149,7 +150,8 @@ func TestReconcileSkipsWhileBinlogReplayInError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.RequeueAfter == 0 {
-		t.Fatalf("expected requeue while binlog replay is in error, got %+v", result)
+	// See TestReconcileSkipsWhileBinlogReplayInProgress: the PITR phase handles the error.
+	if !result.IsZero() {
+		t.Fatalf("expected zero result while binlog replay is in error, got %+v", result)
 	}
 }
