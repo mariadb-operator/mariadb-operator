@@ -42,7 +42,4 @@ ${KUBECTL:-kubectl} delete --ignore-not-found job/rustfs-provision -n rustfs
 ${KUBECTL:-kubectl} apply -f $SCRIPT_DIR/manifests/rustfs/provision.yaml
 ${KUBECTL:-kubectl} wait --for=condition=complete job/rustfs-provision -n rustfs --timeout=300s
 
-# Keep the test S3 Secret in sync with the provisioned user: 'make install'
-# only applies it once, so reinstalling RustFS after a password change would
-# otherwise leave backup jobs signing with a stale secret (SignatureDoesNotMatch).
 ${KUBECTL:-kubectl} apply -f $SCRIPT_DIR/../examples/manifests/config/rustfs-secret.yaml

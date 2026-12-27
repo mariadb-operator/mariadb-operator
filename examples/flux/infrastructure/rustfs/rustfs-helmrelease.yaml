@@ -25,7 +25,7 @@ spec:
         secret_key: RustFS11!
 
     storageclass:
-      name: standard-resize
+      name: standard
       dataStorageSize: 5Gi
       logStorageSize: 1Gi
 
