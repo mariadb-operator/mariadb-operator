@@ -485,10 +485,6 @@ func (r *MariaDBReconciler) shouldReconcilePITR(ctx context.Context, mdb *mariad
 		return false, nil
 	}
 	defer sqlClient.Close()
-	if err := sqlClient.Ping(ctx); err != nil {
-		logger.V(1).Info("Binlog replay target Pod is not accepting connections. Skipping PITR reconciliation...")
-		return false, nil
-	}
 	return true, nil
 }
 
