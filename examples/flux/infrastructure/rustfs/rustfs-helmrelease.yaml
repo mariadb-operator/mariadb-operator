@@ -24,6 +24,11 @@ spec:
         access_key: rustfs
         secret_key: RustFS11!
 
+    config:
+      rustfs:
+        region: "us-east-1"
+        console_enable: "true"
+
     storageclass:
       name: standard
       dataStorageSize: 5Gi
