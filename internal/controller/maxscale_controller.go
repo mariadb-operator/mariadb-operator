@@ -169,13 +169,6 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			name:      "StatefulSet Ready",
 			reconcile: r.ensureStatefulSetReady,
 		},
-		// After StatefulSet Ready: the fence needs a healthy MaxScale Pod client.
-		// The Auth phase above does not block this while a replay is pending when
-		// the auth Users already exist (see reconcileAuth).
-		{
-			name:      "Server Maintenance (pending binlog replay)",
-			reconcile: r.reconcilePendingBinlogReplayServerMaintenance,
-		},
 		{
 			name:      "Client",
 			reconcile: r.setupClients,
@@ -199,6 +192,14 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		{
 			name:      "Servers",
 			reconcile: r.reconcileChangedServers,
+		},
+		// After Servers: the fence needs the API client (set by the Client phase)
+		// and the servers to already exist. The Auth phase above does not block
+		// this while a replay is pending when the auth Users already exist
+		// (see reconcileAuth), which is the recreated-MariaDB case.
+		{
+			name:      "Server Maintenance (pending binlog replay)",
+			reconcile: r.reconcilePendingBinlogReplayServerMaintenance,
 		},
 		{
 			name:      "Filters",
@@ -1397,13 +1398,10 @@ func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServerMaintenance(ctx c
 	if mdb.IsGaleraEnabled() {
 		return ctrl.Result{}, nil
 	}
-	// Obtain the client here, before the Client phase: this phase runs before Auth,
-	// whose pending-binlog-replay gate would otherwise short-circuit the loop.
-	client, err := r.healthyClient(ctx, req.mxs)
-	if err != nil {
-		log.FromContext(ctx).V(1).Info("Unable to get healthy MaxScale Pod client. Requeuing...", "err", err)
-		return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
+	if req.client == nil {
+		return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
 	}
+	client := req.client
 
 	pending := mdb.HasPendingBinlogReplay()
 	previousIdx, err := client.Server.ListIndex(ctx)
