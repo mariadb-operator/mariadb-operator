@@ -27,7 +27,7 @@ Run and operate MariaDB in a cloud native way. Declaratively manage your MariaDB
 - Multiple [highly available](./docs/high_availability.md) topologies supported:
   - [Asynchronous replication](./docs/replication.md)
   - [Synchronous multi-master via Galera](./docs/galera.md)
-  - __[Multi-cluster](./docs/multi-cluster.md)✨__: cross-cluster replication for multi-region deployments, disaster recovery, and blue-green upgrades.
+  - [Multi-cluster](./docs/multi-cluster.md): cross-cluster replication for multi-region deployments, disaster recovery, and blue-green upgrades.
   - [MaxScale](./docs/maxscale.md) as database proxy to load balance requests and perform  failover/switchover operations
 - Flexible [storage](./docs/storage.md) configuration. [Volume expansion](./docs/storage.md#volume-resize).
 - [Physical backups](./docs/physical_backup.md) based on [mariadb-backup](https://mariadb.com/docs/server/server-usage/backup-and-restore/mariadb-backup/full-backup-and-restore-with-mariadb-backup) and [Kubernetes VolumeSnapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/).
