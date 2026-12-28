@@ -1376,11 +1376,14 @@ func desiredServerMaintenance(srv *mariadbv1alpha1.MaxScaleServer, pendingBinlog
 // reconcilePendingBinlogReplayServerMaintenance fences MaxScale traffic while a binlog
 // replay is pending on the related MariaDB. The readiness probes that drain the MariaDB
 // Pods do not stop MaxScale, which reaches the Pods through the internal headless
-// Service, so without maintenance the router would keep accepting writes that advance
+// Service, so without a fence the router would keep accepting writes that advance
 // GTIDs during the replay. Servers whose maintenance state was not explicitly specified
 // (spec.servers[].maintenance unset) are put in maintenance while the replay is pending
 // and taken out of maintenance once it completes; servers with an explicit maintenance
-// value are left to that value. Galera is excluded: binlog replay is not supported there.
+// value are left to that value. The primary server cannot be put in maintenance by
+// MaxScale, so all services are additionally stopped while the replay is pending,
+// which blocks new client connections. Galera is excluded: binlog replay is not
+// supported there.
 func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServerMaintenance(ctx context.Context,
 	req *requestMaxScale) (ctrl.Result, error) {
 	if req.mxs.Spec.MariaDBRef == nil {
@@ -1427,11 +1430,24 @@ func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServerMaintenance(ctx c
 		if mxsstate.InMaintenance(current.Attributes.State) == desired {
 			continue
 		}
+		// MaxScale refuses to put the primary server in maintenance: a switchover
+		// would be required first, which would move the replay write target. The
+		// service fence below covers the primary; maintenance on the replicas
+		// still prevents a failover from promoting one mid-replay.
+		if desired && mxsstate.IsMaster(current.Attributes.State) {
+			log.FromContext(ctx).V(1).Info("Skipping maintenance on primary server while binlog replay is pending; services are stopped instead",
+				"server", id)
+			continue
+		}
 		if err := mxsApi.updateServerStateForMaintenance(ctx, &srv, desired); err != nil {
 			return ctrl.Result{}, fmt.Errorf("error updating server maintenance state: %v", err)
 		}
 		log.FromContext(ctx).Info("Updated server maintenance state for pending binlog replay",
 			"server", id, "pending-binlog-replay", pending, "maintenance", desired)
+	}
+
+	if err := r.reconcilePendingBinlogReplayServices(ctx, req, pending); err != nil {
+		return ctrl.Result{}, err
 	}
 
 	// While a replay is pending, keep polling: the MariaDB watch covers the common
@@ -1441,6 +1457,44 @@ func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServerMaintenance(ctx c
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 	return ctrl.Result{}, nil
+}
+
+// reconcilePendingBinlogReplayServices stops every MaxScale service while a binlog
+// replay is pending and restarts the ones the user did not suspend once it completes.
+// Server maintenance alone cannot fence the primary (MaxScale refuses maintenance on
+// the master), and a stopped service accepts no new client connections, so writes
+// through MaxScale cannot advance GTIDs during the replay.
+func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServices(ctx context.Context,
+	req *requestMaxScale, pending bool) error {
+	if len(req.mxs.Spec.Services) == 0 || req.podClientSet == nil {
+		return nil
+	}
+	_, err := r.forEachPod(req, func(podIndex int, podName string, client *mxsclient.Client) (ctrl.Result, error) {
+		mxsApi := newMaxScaleAPI(req.mxs, client, r.RefResolver)
+		previousIdx, err := client.Service.ListIndex(ctx)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("error getting service index in Pod '%s': %v", podName, err)
+		}
+		for _, svc := range req.mxs.Spec.Services {
+			current, err := ds.Get(previousIdx, svc.Name)
+			if err != nil {
+				// The service does not exist in MaxScale yet; reconcileServices
+				// owns its creation and initial state.
+				continue
+			}
+			desiredStopped := pending || svc.Suspend
+			if mxsstate.IsStopped(current.Attributes.State) == desiredStopped {
+				continue
+			}
+			if err := mxsApi.updateServiceStateForPendingBinlogReplay(ctx, &svc, desiredStopped); err != nil {
+				return ctrl.Result{}, fmt.Errorf("error updating service state in Pod '%s': %v", podName, err)
+			}
+			log.FromContext(ctx).Info("Updated service state for pending binlog replay",
+				"pod", podName, "service", svc.Name, "pending-binlog-replay", pending, "stopped", desiredStopped)
+		}
+		return ctrl.Result{}, nil
+	})
+	return err
 }
 
 func (r *MaxScaleReconciler) reconcileChangedMonitor(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {

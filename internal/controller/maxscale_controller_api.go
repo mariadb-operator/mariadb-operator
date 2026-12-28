@@ -272,7 +272,12 @@ func (m *maxScaleAPI) patchService(ctx context.Context, svc *mariadbv1alpha1.Max
 }
 
 func (m *maxScaleAPI) updateServiceState(ctx context.Context, svc *mariadbv1alpha1.MaxScaleService) error {
-	if svc.Suspend {
+	return m.updateServiceStateForPendingBinlogReplay(ctx, svc, svc.Suspend)
+}
+
+func (m *maxScaleAPI) updateServiceStateForPendingBinlogReplay(ctx context.Context,
+	svc *mariadbv1alpha1.MaxScaleService, stopped bool) error {
+	if stopped {
 		return m.client.Service.Stop(ctx, svc.Name)
 	}
 	return m.client.Service.Start(ctx, svc.Name)
