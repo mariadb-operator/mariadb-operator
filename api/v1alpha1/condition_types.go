@@ -25,6 +25,8 @@ const (
 	ConditionTypeReplicaRecovered string = "ReplicaRecovered"
 	// ConditionTypeReplicationConfigured indicates that replication has been successfully configured.
 	ConditionTypeReplicationConfigured string = "ReplicationConfigured"
+	// ConditionTypeBinlogReplayFenced indicates that the MaxScale services have been stopped while a binlog replay is pending.
+	ConditionTypeBinlogReplayFenced string = "BinlogReplayFenced"
 
 	ConditionReasonStatefulSetNotReady   string = "StatefulSetNotReady"
 	ConditionReasonStatefulSetReady      string = "StatefulSetReady"
@@ -35,6 +37,7 @@ const (
 	ConditionReasonReplayBinlogs         string = "ReplayBinlogs"
 	ConditionReasonReplayBinlogsError    string = "ReplayBinlogsError"
 	ConditionReasonReplayBinlogsSkipped  string = "ReplayBinlogsSkipped"
+	ConditionReasonPendingBinlogReplay   string = "PendingBinlogReplay"
 	ConditionReasonSwitchPrimary         string = "SwitchPrimary"
 	ConditionReasonGaleraReady           string = "GaleraReady"
 	ConditionReasonGaleraNotReady        string = "GaleraNotReady"

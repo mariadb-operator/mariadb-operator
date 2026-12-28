@@ -1969,10 +1969,8 @@ spec:
                       description: Address is the network address of the MariaDB server.
                       type: string
                     maintenance:
-                      description: |-
-                        Maintenance indicates whether the server is in maintenance mode. When not specified,
-                        the operator manages the maintenance state: it puts the server in maintenance while a
-                        binlog replay is pending on the related MariaDB, and clears it once the replay completes.
+                      description: Maintenance indicates whether the server is in
+                        maintenance mode.
                       type: boolean
                     name:
                       description: Name is the identifier of the MariaDB server.

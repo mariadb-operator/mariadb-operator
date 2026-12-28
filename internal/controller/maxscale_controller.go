@@ -28,7 +28,6 @@ import (
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/hash"
 	mxsclient "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/client"
 	mxsconfig "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/config"
-	mxsstate "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/state"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pod"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 	stsobj "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
@@ -173,6 +172,12 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			name:      "Client",
 			reconcile: r.setupClients,
 		},
+		// Right after Client: the services must be stopped before the MariaDB Pods are reachable,
+		// and later phases (e.g. Primary Server) wait for MariaDB to be available.
+		{
+			name:      "Binlog Replay Fence",
+			reconcile: r.reconcileBinlogReplayFence,
+		},
 		{
 			name:      "Admin",
 			reconcile: r.reconcileAdmin,
@@ -192,14 +197,6 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		{
 			name:      "Servers",
 			reconcile: r.reconcileChangedServers,
-		},
-		// After Servers: the fence needs the API client (set by the Client phase)
-		// and the servers to already exist. The Auth phase above does not block
-		// this while a replay is pending when the auth Users already exist
-		// (see reconcileAuth), which is the recreated-MariaDB case.
-		{
-			name:      "Server Maintenance (pending binlog replay)",
-			reconcile: r.reconcilePendingBinlogReplayServerMaintenance,
 		},
 		{
 			name:      "Filters",
@@ -697,29 +694,6 @@ type maxscaleAuthReconcileItem struct {
 	grants []auth.GrantOpts
 }
 
-// authUsersExist reports whether every User CR that auth generation would create
-// already exists. When it does, reconcileAuth has no remaining work of its own.
-func (r *MaxScaleReconciler) authUsersExist(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
-	names := []string{
-		mxs.Spec.Auth.ClientUsername,
-		mxs.Spec.Auth.ServerUsername,
-		mxs.Spec.Auth.MonitorUsername,
-	}
-	if mxs.Spec.Config.Sync != nil && mxs.Spec.Auth.SyncUsername != nil {
-		names = append(names, *mxs.Spec.Auth.SyncUsername)
-	}
-	for _, name := range names {
-		var user mariadbv1alpha1.User
-		if err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: mxs.Namespace}, &user); err != nil {
-			if apierrors.IsNotFound(err) {
-				return false, nil
-			}
-			return false, err
-		}
-	}
-	return true, nil
-}
-
 func (r *MaxScaleReconciler) reconcileAuth(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
 	mxs := req.mxs
 	logger := log.FromContext(ctx).WithName("auth").V(1)
@@ -733,27 +707,31 @@ func (r *MaxScaleReconciler) reconcileAuth(ctx context.Context, req *requestMaxS
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error getting MariaDB: %v", err)
 	}
-	// Authentication has already been configured manually.
-	if !ptr.Deref(mxs.Spec.Auth.Generate, false) {
-		return ctrl.Result{}, nil
+	// When MaxScale is already provisioned (e.g. the MariaDB was recreated and is bootstrapping from a PITR),
+	// skip the auth reconciliation while the binlog replay is pending without blocking the later phases,
+	// as the Binlog Replay Fence phase is responsible for stopping the services during the replay.
+	if mariadb.HasPendingBinlogReplay() {
+		provisioned, err := r.isProvisioned(ctx, mxs)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if provisioned {
+			return ctrl.Result{}, nil
+		}
 	}
-
 	// This prevents:
 	// - MaxScale and MariaDB provisioning from happening in parallel.
 	// - Performing writes in mysql.user and  mysql.maxscale_config  (related to auth and monitor respectively)
 	// before MariaDB is fully configured and restored.
 	// - Provision MaxScale in the middle of a point-in-time restoration.
-	// When the auth Users already exist (e.g. the MariaDB was recreated and is
-	// bootstrapping from a PITR), skip the gate: reconciling them is a no-op here
-	// and the SQL writes are gated separately by the SQL reconciler. Blocking here
-	// would also prevent later phases, such as fencing servers in maintenance
-	// while binlog replay is pending, from ever running.
 	if mariadb.HasPendingHATopologyConfiguration() || mariadb.HasPendingBinlogReplay() {
-		if auth, err := r.authUsersExist(ctx, mxs); err == nil && auth {
-			return ctrl.Result{}, nil
-		}
 		logger.Info("Waiting for MariaDB to be fully configured and restored. Requeuing...")
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+
+	// Authentication has already been configured manually.
+	if !ptr.Deref(mxs.Spec.Auth.Generate, false) {
+		return ctrl.Result{}, nil
 	}
 
 	clientKey := types.NamespacedName{
@@ -1364,139 +1342,6 @@ func (r *MaxScaleReconciler) reconcileServers(ctx context.Context, req *requestM
 	return ctrl.Result{}, err
 }
 
-// desiredServerMaintenance returns the maintenance state a server should be in while
-// binlog replay is pending: the explicit spec value when set, otherwise the pending state.
-func desiredServerMaintenance(srv *mariadbv1alpha1.MaxScaleServer, pendingBinlogReplay bool) bool {
-	if srv.Maintenance != nil {
-		return *srv.Maintenance
-	}
-	return pendingBinlogReplay
-}
-
-// reconcilePendingBinlogReplayServerMaintenance fences MaxScale traffic while a binlog
-// replay is pending on the related MariaDB. The readiness probes that drain the MariaDB
-// Pods do not stop MaxScale, which reaches the Pods through the internal headless
-// Service, so without a fence the router would keep accepting writes that advance
-// GTIDs during the replay. Servers whose maintenance state was not explicitly specified
-// (spec.servers[].maintenance unset) are put in maintenance while the replay is pending
-// and taken out of maintenance once it completes; servers with an explicit maintenance
-// value are left to that value. The primary server cannot be put in maintenance by
-// MaxScale, so all services are additionally stopped while the replay is pending,
-// which blocks new client connections. Galera is excluded: binlog replay is not
-// supported there.
-func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServerMaintenance(ctx context.Context,
-	req *requestMaxScale) (ctrl.Result, error) {
-	if req.mxs.Spec.MariaDBRef == nil {
-		return ctrl.Result{}, nil
-	}
-	mdb, err := r.getMariaDB(ctx, req)
-	if err != nil {
-		if apierrors.IsNotFound(err) {
-			// The MariaDB is being deleted or recreated. Keep the current server
-			// state; the next reconcile, once it exists again, applies the fence.
-			return ctrl.Result{}, nil
-		}
-		return ctrl.Result{}, err
-	}
-	if mdb.IsGaleraEnabled() {
-		return ctrl.Result{}, nil
-	}
-	if req.client == nil {
-		return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
-	}
-	client := req.client
-
-	pending := mdb.HasPendingBinlogReplay()
-	previousIdx, err := client.Server.ListIndex(ctx)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("error getting server index: %v", err)
-	}
-	currentIdx := req.mxs.ServerIndex()
-	mxsApi := newMaxScaleAPI(req.mxs, client, r.RefResolver)
-
-	for _, id := range ds.Keys(currentIdx) {
-		srv, err := ds.Get(currentIdx, id)
-		if err != nil {
-			log.FromContext(ctx).Error(err, "error getting server to update maintenance state", "server", id)
-			continue
-		}
-		desired := desiredServerMaintenance(&srv, pending)
-		current, err := ds.Get(previousIdx, id)
-		if err != nil {
-			// The server does not exist in MaxScale yet; reconcileServers owns its
-			// creation and initial state. Do not set maintenance on a missing server.
-			continue
-		}
-		if mxsstate.InMaintenance(current.Attributes.State) == desired {
-			continue
-		}
-		// MaxScale refuses to put the primary server in maintenance: a switchover
-		// would be required first, which would move the replay write target. The
-		// service fence below covers the primary; maintenance on the replicas
-		// still prevents a failover from promoting one mid-replay.
-		if desired && mxsstate.IsMaster(current.Attributes.State) {
-			log.FromContext(ctx).V(1).Info("Skipping maintenance on primary server while binlog replay is pending; services are stopped instead",
-				"server", id)
-			continue
-		}
-		if err := mxsApi.updateServerStateForMaintenance(ctx, &srv, desired); err != nil {
-			return ctrl.Result{}, fmt.Errorf("error updating server maintenance state: %v", err)
-		}
-		log.FromContext(ctx).Info("Updated server maintenance state for pending binlog replay",
-			"server", id, "pending-binlog-replay", pending, "maintenance", desired)
-	}
-
-	if err := r.reconcilePendingBinlogReplayServices(ctx, req, pending); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	// While a replay is pending, keep polling: the MariaDB watch covers the common
-	// completion transition, but a missed event must not leave servers fenced (or
-	// unfenced) until the next periodic requeue.
-	if pending {
-		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
-	}
-	return ctrl.Result{}, nil
-}
-
-// reconcilePendingBinlogReplayServices stops every MaxScale service while a binlog
-// replay is pending and restarts the ones the user did not suspend once it completes.
-// Server maintenance alone cannot fence the primary (MaxScale refuses maintenance on
-// the master), and a stopped service accepts no new client connections, so writes
-// through MaxScale cannot advance GTIDs during the replay.
-func (r *MaxScaleReconciler) reconcilePendingBinlogReplayServices(ctx context.Context,
-	req *requestMaxScale, pending bool) error {
-	if len(req.mxs.Spec.Services) == 0 || req.podClientSet == nil {
-		return nil
-	}
-	_, err := r.forEachPod(req, func(podIndex int, podName string, client *mxsclient.Client) (ctrl.Result, error) {
-		mxsApi := newMaxScaleAPI(req.mxs, client, r.RefResolver)
-		previousIdx, err := client.Service.ListIndex(ctx)
-		if err != nil {
-			return ctrl.Result{}, fmt.Errorf("error getting service index in Pod '%s': %v", podName, err)
-		}
-		for _, svc := range req.mxs.Spec.Services {
-			current, err := ds.Get(previousIdx, svc.Name)
-			if err != nil {
-				// The service does not exist in MaxScale yet; reconcileServices
-				// owns its creation and initial state.
-				continue
-			}
-			desiredStopped := pending || svc.Suspend
-			if mxsstate.IsStopped(current.Attributes.State) == desiredStopped {
-				continue
-			}
-			if err := mxsApi.updateServiceStateForPendingBinlogReplay(ctx, &svc, desiredStopped); err != nil {
-				return ctrl.Result{}, fmt.Errorf("error updating service state in Pod '%s': %v", podName, err)
-			}
-			log.FromContext(ctx).Info("Updated service state for pending binlog replay",
-				"pod", podName, "service", svc.Name, "pending-binlog-replay", pending, "stopped", desiredStopped)
-		}
-		return ctrl.Result{}, nil
-	})
-	return err
-}
-
 func (r *MaxScaleReconciler) reconcileChangedMonitor(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
 	monitorHash, err := hash.HashJSON(req.mxs.Spec.Monitor)
 	if err != nil {
@@ -1662,6 +1507,11 @@ func (r *MaxScaleReconciler) reconcileServices(ctx context.Context, req *request
 }
 
 func (r *MaxScaleReconciler) reconcileServiceState(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
+	// The service state is managed by the Binlog Replay Fence phase while the replay is pending.
+	// Keep polling, as a missed MariaDB event must not leave the services stopped.
+	if req.mxs.IsBinlogReplayFenced() {
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
 	if !r.SuspendEnabled {
 		return ctrl.Result{}, nil
 	}
@@ -1670,12 +1520,95 @@ func (r *MaxScaleReconciler) reconcileServiceState(ctx context.Context, req *req
 		mxsApi := newMaxScaleAPI(req.mxs, client, r.RefResolver)
 
 		for _, svc := range req.mxs.Spec.Services {
-			if err := mxsApi.updateServiceState(ctx, &svc); err != nil {
+			if err := mxsApi.updateServiceState(ctx, &svc, svc.Suspend); err != nil {
 				return ctrl.Result{}, fmt.Errorf("error updating service state: %v", err)
 			}
 		}
 		return ctrl.Result{}, nil
 	})
+}
+
+// reconcileBinlogReplayFence stops all services while a binlog replay is pending in the related MariaDB,
+// and starts them again once the replay completes. The MariaDB Pods' readiness probes fail while the replay
+// is pending, but MaxScale reaches the Pods through the internal headless Service, so its services must be
+// stopped to prevent writes from advancing GTIDs during the replay.
+func (r *MaxScaleReconciler) reconcileBinlogReplayFence(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
+	pending, err := r.hasPendingBinlogReplay(ctx, req)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	fenced := req.mxs.IsBinlogReplayFenced()
+	if !pending && !fenced {
+		return ctrl.Result{}, nil
+	}
+	if pending && !fenced {
+		log.FromContext(ctx).Info("Stopping services while binlog replay is pending")
+	}
+	if !pending && fenced {
+		log.FromContext(ctx).Info("Starting services after binlog replay")
+	}
+
+	// MaxScale config sync does not handle object state, we need to update all Pods.
+	result, err := r.forEachPod(req, func(podIndex int, podName string, client *mxsclient.Client) (ctrl.Result, error) {
+		mxsApi := newMaxScaleAPI(req.mxs, client, r.RefResolver)
+
+		for _, svc := range req.mxs.Spec.Services {
+			stopped := pending || (r.SuspendEnabled && svc.Suspend)
+			if err := mxsApi.updateServiceState(ctx, &svc, stopped); err != nil {
+				return ctrl.Result{}, fmt.Errorf("error updating service state: %v", err)
+			}
+		}
+		return ctrl.Result{}, nil
+	})
+	if err != nil || !result.IsZero() {
+		return result, err
+	}
+
+	if pending == fenced {
+		return ctrl.Result{}, nil
+	}
+	if err := r.patchStatus(ctx, req.mxs, func(mss *mariadbv1alpha1.MaxScaleStatus) error {
+		if pending {
+			condition.SetBinlogReplayFenced(mss)
+		} else {
+			condition.SetBinlogReplayUnfenced(mss)
+		}
+		return nil
+	}); err != nil {
+		return ctrl.Result{}, fmt.Errorf("error patching MaxScale status: %v", err)
+	}
+	return ctrl.Result{}, nil
+}
+
+// isProvisioned indicates whether the MaxScale StatefulSet has already been created.
+func (r *MaxScaleReconciler) isProvisioned(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
+	var sts appsv1.StatefulSet
+	if err := r.Get(ctx, client.ObjectKeyFromObject(mxs), &sts); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("error getting StatefulSet: %v", err)
+	}
+	return true, nil
+}
+
+// hasPendingBinlogReplay indicates whether the related MariaDB has a pending binlog replay.
+// The MariaDB Pods' readiness probes fail while the replay is pending, but MaxScale reaches the Pods
+// through the internal headless Service, so its services must be stopped to prevent writes from
+// advancing GTIDs during the replay.
+func (r *MaxScaleReconciler) hasPendingBinlogReplay(ctx context.Context, req *requestMaxScale) (bool, error) {
+	if req.mxs.Spec.MariaDBRef == nil {
+		return false, nil
+	}
+	mdb, err := r.getMariaDB(ctx, req)
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			// The MariaDB is being recreated: keep the services fenced until it is back.
+			return req.mxs.IsBinlogReplayFenced(), nil
+		}
+		return false, err
+	}
+	return !mdb.IsGaleraEnabled() && mdb.HasPendingBinlogReplay(), nil
 }
 
 func (r *MaxScaleReconciler) reconcileListeners(ctx context.Context, req *requestMaxScale, logger logr.Logger) (ctrl.Result, error) {

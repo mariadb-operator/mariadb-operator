@@ -19,7 +19,3 @@ func IsReady(state string) bool {
 func InMaintenance(state string) bool {
 	return strings.Contains(state, "Maintenance")
 }
-
-func IsStopped(state string) bool {
-	return strings.Contains(state, "Stopped")
-}

@@ -38,12 +38,10 @@ type MaxScaleServer struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec
 	Protocol string `json:"protocol,omitempty"`
-	// Maintenance indicates whether the server is in maintenance mode. When not specified,
-	// the operator manages the maintenance state: it puts the server in maintenance while a
-	// binlog replay is pending on the related MariaDB, and clears it once the replay completes.
+	// Maintenance indicates whether the server is in maintenance mode.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:booleanSwitch"}
-	Maintenance *bool `json:"maintenance,omitempty"`
+	Maintenance bool `json:"maintenance,omitempty"`
 	// Params defines extra parameters to pass to the server.
 	// Any parameter supported by MaxScale may be specified here. See reference:
 	// https://mariadb.com/kb/en/mariadb-maxscale-2308-mariadb-maxscale-configuration-guide/#server_1.
@@ -60,12 +58,6 @@ func (m *MaxScaleServer) SetDefaults() {
 	if m.Protocol == "" {
 		m.Protocol = "MariaDBBackend"
 	}
-}
-
-// IsMaintenance reports whether maintenance mode was explicitly requested for the server.
-// A nil Maintenance means the operator manages the maintenance state instead.
-func (m *MaxScaleServer) IsMaintenance() bool {
-	return ptr.Deref(m.Maintenance, false)
 }
 
 // MaxScaleFilter defines a MaxScale filter to be applied to services.
@@ -1036,6 +1028,11 @@ func (m *MaxScale) IsTLSEnabled() bool {
 // IsSwitchingPrimary indicates whether a primary swichover operation is in progress.
 func (m *MaxScale) IsSwitchingPrimary() bool {
 	return meta.IsStatusConditionFalse(m.Status.Conditions, ConditionTypePrimarySwitched)
+}
+
+// IsBinlogReplayFenced indicates whether the services have been stopped while a binlog replay is pending in the related MariaDB.
+func (m *MaxScale) IsBinlogReplayFenced() bool {
+	return meta.IsStatusConditionTrue(m.Status.Conditions, ConditionTypeBinlogReplayFenced)
 }
 
 // ShouldVerifyPeerCertificate indicates whether peer certificate should be verified

@@ -31,6 +31,7 @@ To better understand what MaxScale is capable of you may check the [product page
 - [Kubernetes <code>Services</code>](#kubernetes-services)
 - [Connection](#connection)
 - [High availability](#high-availability)
+- [Point-in-time recovery](#point-in-time-recovery)
 - [Suspend resources](#suspend-resources)
 - [MaxScale GUI](#maxscale-gui)
 - [MaxScale API](#maxscale-api)
@@ -315,8 +316,6 @@ maxscale-repl   False   Switching primary to 'mariadb-repl-1'   mariadb-repl-0  
 
 ## Server maintenance
 
-When `maintenance` is not specified for a server, the operator manages its maintenance state: while a binlog replay is pending on the related `MariaDB` (for example, when a `MariaDB` is recreated and bootstrapped from a `PointInTimeRecovery`), non-primary servers are put in maintenance mode and all MaxScale services are stopped, so MaxScale accepts no new client connections — the MariaDB Pods' readiness probes do not fence MaxScale, which reaches the Pods through the internal headless Service, and MaxScale refuses to put the primary server itself in maintenance. The maintenance state and services are restored once the replay completes. Setting `maintenance: true` or `maintenance: false` explicitly opts the server out of the maintenance management (services are still stopped while a replay is pending).
-
 You can put servers in maintenance mode by setting the server field `maintenance=true`:
 
 ```yaml
@@ -591,6 +590,12 @@ Multiple `MaxScale` replicas can be specified by providing the `spec.replicas` f
 kubectl scale maxscale maxscale-galera --replicas 3
 ```
 Or even configuring an `HorizontalPodAutoscaler` to do the job automatically.
+
+## Point-in-time recovery
+
+While a binlog replay is pending in the related `MariaDB` (for example, when a `MariaDB` is recreated and bootstrapped from a `PointInTimeRecovery`), the operator stops all MaxScale services, so no new client connections are accepted and no writes can advance the GTIDs during the replay. This is needed because MaxScale reaches the `MariaDB` Pods through the internal headless `Service`, bypassing the readiness probes that remove them from the regular `Services` while the replay is pending. The `BinlogReplayFenced` condition is set in the `MaxScale` status while the services are stopped, and the services are started again once the replay completes.
+
+Stopping a service does not close the client sessions already established through it. These sessions are normally closed when the `MariaDB` Pods are recreated, unless the router is configured to reconnect them to the new primary (e.g. `master_reconnection` or `transaction_replay` in `readwritesplit`).
 
 ## Suspend resources
 

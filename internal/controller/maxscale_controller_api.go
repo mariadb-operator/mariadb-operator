@@ -71,12 +71,7 @@ func (m *maxScaleAPI) patchServer(ctx context.Context, srv *mariadbv1alpha1.MaxS
 }
 
 func (m *maxScaleAPI) updateServerState(ctx context.Context, srv *mariadbv1alpha1.MaxScaleServer) error {
-	return m.updateServerStateForMaintenance(ctx, srv, srv.IsMaintenance())
-}
-
-func (m *maxScaleAPI) updateServerStateForMaintenance(ctx context.Context, srv *mariadbv1alpha1.MaxScaleServer,
-	maintenance bool) error {
-	if maintenance {
+	if srv.Maintenance {
 		return m.client.Server.SetMaintenance(ctx, srv.Name)
 	}
 	return m.client.Server.ClearMaintenance(ctx, srv.Name)
@@ -271,12 +266,7 @@ func (m *maxScaleAPI) patchService(ctx context.Context, svc *mariadbv1alpha1.Max
 	return m.client.Service.Patch(ctx, svc.Name, attrs, mxsclient.WithRelationships(rels))
 }
 
-func (m *maxScaleAPI) updateServiceState(ctx context.Context, svc *mariadbv1alpha1.MaxScaleService) error {
-	return m.updateServiceStateForPendingBinlogReplay(ctx, svc, svc.Suspend)
-}
-
-func (m *maxScaleAPI) updateServiceStateForPendingBinlogReplay(ctx context.Context,
-	svc *mariadbv1alpha1.MaxScaleService, stopped bool) error {
+func (m *maxScaleAPI) updateServiceState(ctx context.Context, svc *mariadbv1alpha1.MaxScaleService, stopped bool) error {
 	if stopped {
 		return m.client.Service.Stop(ctx, svc.Name)
 	}
