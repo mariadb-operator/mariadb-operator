@@ -150,6 +150,15 @@ func (r *ReplicationReconciler) Reconcile(ctx context.Context, mdb *mariadbv1alp
 	logger := log.FromContext(ctx).WithName("replication")
 	switchoverLogger := log.FromContext(ctx).WithName("switchover")
 
+	if mdb.IsReplayingBinlogs() {
+		// Binlog replay writes to the current primary Pod. Reconfiguring replication or switching the primary mid-replay would move
+		// the write target out from under the replay Job, so skip replication reconciliation until replay completes.
+		// Return a zero Result, not a requeue: the MariaDB phase loop short-circuits on a non-zero Result, and the PITR phase
+		// runs after this one, so a requeue here would prevent the replay from ever completing.
+		logger.V(1).Info("Binlog replay in progress. Skipping replication reconciliation...")
+		return ctrl.Result{}, nil
+	}
+
 	primary, err := r.resolveCurrentPrimary(ctx, mdb, logger)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error resolving current primary: %w", err)

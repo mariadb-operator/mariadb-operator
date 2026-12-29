@@ -169,6 +169,10 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			reconcile: r.ensureStatefulSetReady,
 		},
 		{
+			name:      "Binlog Replay Ready",
+			reconcile: r.ensureBinlogReplayReady,
+		},
+		{
 			name:      "Client",
 			reconcile: r.setupClients,
 		},
@@ -565,13 +569,15 @@ func (r *MaxScaleReconciler) reconcileInternalService(ctx context.Context, maxsc
 
 func (r *MaxScaleReconciler) reconcileKubernetesService(ctx context.Context, maxscale *mariadbv1alpha1.MaxScale) error {
 	key := client.ObjectKeyFromObject(maxscale)
-	selectorLabelsBuilder :=
-		labels.NewLabelsBuilder().
-			WithMaxScaleSelectorLabels(maxscale)
-	if maxscale.IsMaintenanceModeEnabled() {
-		selectorLabelsBuilder = selectorLabelsBuilder.WithCordon(maxscale)
+	pendingBinlogReplay, err := r.hasPendingBinlogReplay(ctx, maxscale)
+	if err != nil {
+		return err
 	}
-	selectorLabels := selectorLabelsBuilder.Build()
+	selectorLabels :=
+		labels.NewLabelsBuilder().
+			WithMaxScaleSelectorLabels(maxscale).
+			WithCordon(maxscale.IsCordonEnabled() || pendingBinlogReplay).
+			Build()
 
 	ports := []corev1.ServicePort{
 		{
@@ -678,6 +684,20 @@ func (r *MaxScaleReconciler) ensureStatefulSetReady(ctx context.Context, req *re
 	return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
 }
 
+// ensureBinlogReplayReady waits until the related MariaDB has no pending binlog replay. The next phases change the MaxScale config,
+// which is written by the config sync to mysql.maxscale_config in the primary, taking the GTIDs of the transactions to be replayed.
+func (r *MaxScaleReconciler) ensureBinlogReplayReady(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
+	pendingBinlogReplay, err := r.hasPendingBinlogReplay(ctx, req.mxs)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !pendingBinlogReplay {
+		return ctrl.Result{}, nil
+	}
+	log.FromContext(ctx).V(1).Info("Binlog replay is pending. Requeuing...")
+	return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+}
+
 func (r *MaxScaleReconciler) isStatefulSetReady(sts *appsv1.StatefulSet, mxs *mariadbv1alpha1.MaxScale) bool {
 	return sts.Status.ReadyReplicas == sts.Status.Replicas && sts.Status.ReadyReplicas == mxs.Spec.Replicas
 }
@@ -700,6 +720,18 @@ func (r *MaxScaleReconciler) reconcileAuth(ctx context.Context, req *requestMaxS
 	mariadb, err := r.RefResolver.MariaDB(ctx, mxs.Spec.MariaDBRef, mxs.Namespace)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error getting MariaDB: %v", err)
+	}
+	// When MaxScale is already provisioned (e.g. the MariaDB was recreated and is bootstrapping from a PITR),
+	// skip the auth reconciliation while the binlog replay is pending without blocking the later phases,
+	// as the Kubernetes Service phase is responsible for fencing the clients during the replay.
+	if mariadb.HasPendingBinlogReplay() {
+		provisioned, err := r.isProvisioned(ctx, mxs)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if provisioned {
+			return ctrl.Result{}, nil
+		}
 	}
 	// This prevents:
 	// - MaxScale and MariaDB provisioning from happening in parallel.
@@ -1745,4 +1777,33 @@ func (r *MaxScaleReconciler) SetupWithManager(ctx context.Context, mgr ctrl.Mana
 	}
 
 	return builder.Complete(r)
+}
+
+// isProvisioned indicates whether the MaxScale StatefulSet has already been created.
+func (r *MaxScaleReconciler) isProvisioned(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
+	var sts appsv1.StatefulSet
+	if err := r.Get(ctx, client.ObjectKeyFromObject(mxs), &sts); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("error getting StatefulSet: %v", err)
+	}
+	return true, nil
+}
+
+// hasPendingBinlogReplay indicates whether the related MariaDB has a pending binlog replay. MaxScale reaches the MariaDB Pods
+// through the internal headless Service, so the MaxScale Service must not route clients while the replay is pending,
+// as their writes would take the GTIDs of the transactions to be replayed.
+func (r *MaxScaleReconciler) hasPendingBinlogReplay(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
+	if mxs.Spec.MariaDBRef == nil {
+		return false, nil
+	}
+	mdb, err := r.RefResolver.MariaDB(ctx, mxs.Spec.MariaDBRef, mxs.Namespace)
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("error getting MariaDB: %v", err)
+	}
+	return !mdb.IsGaleraEnabled() && mdb.HasPendingBinlogReplay(), nil
 }

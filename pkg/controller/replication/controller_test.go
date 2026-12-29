@@ -1,12 +1,14 @@
 package replication
 
 import (
+	"context"
 	"testing"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 )
 
 func TestShouldWaitForPrimaryRole(t *testing.T) {
@@ -100,7 +102,6 @@ func TestShouldWaitForPrimaryRole(t *testing.T) {
 		})
 	}
 }
-
 func TestIsMaxScaleInTransientState(t *testing.T) {
 	tests := []struct {
 		name                  string
@@ -170,5 +171,57 @@ func TestIsMaxScaleInTransientState(t *testing.T) {
 			}
 			assert.Equal(t, tt.want, req.IsMaxScaleInTransientState())
 		})
+	}
+}
+func TestReconcileSkipsWhileBinlogReplayInProgress(t *testing.T) {
+	r := &ReplicationReconciler{}
+	mdb := &mariadbv1alpha1.MariaDB{
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			Replication: &mariadbv1alpha1.Replication{Enabled: true},
+		},
+		Status: mariadbv1alpha1.MariaDBStatus{
+			CurrentPrimaryPodIndex: ptr.To(0),
+			Conditions: []metav1.Condition{{
+				Type:   mariadbv1alpha1.ConditionTypeBinlogsReplayed,
+				Status: metav1.ConditionFalse,
+				Reason: mariadbv1alpha1.ConditionReasonReplayBinlogs,
+			}},
+		},
+	}
+
+	result, err := r.Reconcile(context.Background(), mdb)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// A zero Result lets the MariaDB phase loop continue to the PITR phase, which owns
+	// completing the replay; a requeue here would short-circuit the loop before PITR.
+	if !result.IsZero() {
+		t.Fatalf("expected zero result while binlog replay is in progress, got %+v", result)
+	}
+}
+
+func TestReconcileSkipsWhileBinlogReplayInError(t *testing.T) {
+	r := &ReplicationReconciler{}
+	mdb := &mariadbv1alpha1.MariaDB{
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			Replication: &mariadbv1alpha1.Replication{Enabled: true},
+		},
+		Status: mariadbv1alpha1.MariaDBStatus{
+			CurrentPrimaryPodIndex: ptr.To(0),
+			Conditions: []metav1.Condition{{
+				Type:   mariadbv1alpha1.ConditionTypeBinlogsReplayed,
+				Status: metav1.ConditionFalse,
+				Reason: mariadbv1alpha1.ConditionReasonReplayBinlogsError,
+			}},
+		},
+	}
+
+	result, err := r.Reconcile(context.Background(), mdb)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// See TestReconcileSkipsWhileBinlogReplayInProgress: the PITR phase handles the error.
+	if !result.IsZero() {
+		t.Fatalf("expected zero result while binlog replay is in error, got %+v", result)
 	}
 }
