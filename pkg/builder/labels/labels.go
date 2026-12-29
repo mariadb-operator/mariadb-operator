@@ -2,7 +2,6 @@ package builder
 
 import (
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -83,8 +82,9 @@ func (b *LabelsBuilder) WithPodRole(role string) *LabelsBuilder {
 	return b
 }
 
-func (b *LabelsBuilder) WithCordon(obj interfaces.Cordonable) *LabelsBuilder {
-	if obj.IsCordonEnabled() {
+// WithCordon adds a label that no Pod has, so a Service selecting it has no endpoints.
+func (b *LabelsBuilder) WithCordon(cordon bool) *LabelsBuilder {
+	if cordon {
 		b.labels[cordonLabel] = ""
 	}
 	return b

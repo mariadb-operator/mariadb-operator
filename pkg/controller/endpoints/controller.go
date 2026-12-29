@@ -73,7 +73,7 @@ func (r *EndpointsReconciler) Reconcile(ctx context.Context, key types.Namespace
 
 func (r *EndpointsReconciler) endpointSlice(ctx context.Context, key types.NamespacedName,
 	mariadb *mariadbv1alpha1.MariaDB, serviceName string, logger logr.Logger) (*discoveryv1.EndpointSlice, error) {
-	if mariadb.IsCordonEnabled() {
+	if mariadb.IsFenced() {
 		endpointSlice, err := r.builder.BuildEndpointSlice(
 			key,
 			mariadb,

@@ -17,7 +17,6 @@ import (
 	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
 	replicationctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
-	"github.com/mariadb-operator/mariadb-operator/v27/pkg/health"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
 	jobpkg "github.com/mariadb-operator/mariadb-operator/v27/pkg/job"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
@@ -47,6 +46,15 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		return ctrl.Result{}, nil
 	}
 
+	// The operator managed Services are fenced while the binlog replay is pending, so their endpoints cannot be used to check the
+	// MariaDB health. Creating the client pings the server, so this waits for the replay target to accept connections instead.
+	sqlClient, err := r.newBinlogReplaySQLClient(ctx, mdb)
+	if err != nil {
+		logger.V(1).Info("Binlog replay target Pod is not accepting connections. Requeuing...", "err", err)
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+	}
+	defer sqlClient.Close()
+
 	logger = logger.WithValues(
 		"target-time", mdb.Spec.BootstrapFrom.TargetRecoveryTimeOrDefault().Format(time.RFC3339),
 	)
@@ -75,7 +83,6 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	if err := r.pauseGtidMode(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error preparing binlog replay: %v", err)
 	}
-	// TODO: fence MariaDB (i.e. disallow transactions) while replaying binlogs for better consistency
 
 	if err := r.reconcilePITRStagingPVC(ctx, mdb); err != nil {
 		return ctrl.Result{}, err
@@ -91,7 +98,6 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	if err := r.reconcileReplUserAfterReplay(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, err
 	}
-	// TODO: un-fence MariaDB
 
 	logger.Info("Binlogs replayed")
 	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
@@ -114,7 +120,7 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 // - Standalone: no changes required.
 func (r *MariaDBReconciler) pauseGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
 	if mdb.IsReplicationEnabled() {
-		sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+		sqlClient, err := r.newBinlogReplaySQLClient(ctx, mdb)
 		if err != nil {
 			return fmt.Errorf("error getting SQL client: %v", err)
 		}
@@ -127,7 +133,7 @@ func (r *MariaDBReconciler) pauseGtidMode(ctx context.Context, mdb *mariadbv1alp
 // resumeGtidMode reverts the changes made by pauseGtidMode once the replay Job has completed.
 func (r *MariaDBReconciler) resumeGtidMode(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
 	if mdb.IsReplicationEnabled() {
-		sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+		sqlClient, err := r.newBinlogReplaySQLClient(ctx, mdb)
 		if err != nil {
 			return fmt.Errorf("error getting SQL client: %v", err)
 		}
@@ -163,7 +169,7 @@ func (r *MariaDBReconciler) reconcileReplUserAfterReplay(ctx context.Context, md
 	if !mdb.IsReplicationEnabled() {
 		return nil
 	}
-	sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+	sqlClient, err := r.newBinlogReplaySQLClient(ctx, mdb)
 	if err != nil {
 		return fmt.Errorf("error getting SQL client: %v", err)
 	}
@@ -173,6 +179,19 @@ func (r *MariaDBReconciler) reconcileReplUserAfterReplay(ctx context.Context, md
 		return fmt.Errorf("error reconciling replication user: %v", err)
 	}
 	return nil
+}
+
+// newBinlogReplaySQLClient connects to the Pod that the binlog replay writes to: the primary Pod when replication is enabled, and
+// the single Pod in the standalone topology. It uses the internal headless Service, which is not fenced while the replay is pending.
+func (r *MariaDBReconciler) newBinlogReplaySQLClient(ctx context.Context, mdb *mariadbv1alpha1.MariaDB) (*sql.Client, error) {
+	podIndex := 0
+	if mdb.IsReplicationEnabled() {
+		if mdb.Status.CurrentPrimaryPodIndex == nil {
+			return nil, errors.New("status.currentPrimaryPodIndex must be set")
+		}
+		podIndex = *mdb.Status.CurrentPrimaryPodIndex
+	}
+	return sql.NewInternalClientWithPodIndex(ctx, mdb, r.RefResolver, podIndex)
 }
 
 func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alpha1.MariaDB,
@@ -215,7 +234,7 @@ func (r *MariaDBReconciler) getStartGtid(ctx context.Context, mdb *mariadbv1alph
 		return nil, errors.New("GTID not found")
 	}
 
-	client, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+	client, err := r.newBinlogReplaySQLClient(ctx, mdb)
 	if err != nil {
 		return nil, fmt.Errorf("error getting SQL client: %v", err)
 	}
@@ -477,22 +496,6 @@ func (r *MariaDBReconciler) shouldReconcilePITR(ctx context.Context, mdb *mariad
 		return false, nil
 	}
 	if mdb.Spec.BootstrapFrom == nil || mdb.Spec.BootstrapFrom.PointInTimeRecoveryRef == nil {
-		return false, nil
-	}
-
-	healthy, err := health.IsStatefulSetHealthy(
-		ctx,
-		r.Client,
-		client.ObjectKeyFromObject(mdb),
-		health.WithDesiredReplicas(mdb.Spec.Replicas),
-		health.WithPort(mdb.Spec.Port),
-		health.WithEndpointPolicy(health.EndpointPolicyAll),
-	)
-	if err != nil {
-		return false, fmt.Errorf("error checking MariaDB health: %v", err)
-	}
-	if !healthy {
-		logger.V(1).Info("Some MariaDB Pods are not ready. Skipping PITR reconciliation...")
 		return false, nil
 	}
 	return true, nil

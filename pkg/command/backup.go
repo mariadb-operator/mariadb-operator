@@ -632,13 +632,17 @@ func (b *BackupCommand) mariadbBinlogArgs(mariadb *mariadbv1alpha1.MariaDB) ([]s
 	if b.StartGtid == nil {
 		return nil, errors.New("startGtid must be set")
 	}
-	var connectionFlagOpts []ConnectionFlagOpt
-	// In the standalone topology the replay targets the single Pod, which is the one archiving the binary logs.
-	if !mariadb.IsHAEnabled() {
-		host := statefulset.PodFQDNWithService(mariadb.ObjectMeta, 0, mariadb.InternalServiceKey().Name)
-		connectionFlagOpts = append(connectionFlagOpts, WithHostConnectionFlag(host))
+	// Replay targets a Pod directly through the internal headless Service, as the rest of the Services are fenced while the
+	// binlog replay is pending: the primary Pod when replication is enabled, and the single Pod in the standalone topology.
+	podIndex := 0
+	if mariadb.IsReplicationEnabled() {
+		if mariadb.Status.CurrentPrimaryPodIndex == nil {
+			return nil, errors.New("status.currentPrimaryPodIndex must be set")
+		}
+		podIndex = *mariadb.Status.CurrentPrimaryPodIndex
 	}
-	connFlags, err := ConnectionFlags(&b.CommandOpts, mariadb, connectionFlagOpts...)
+	host := statefulset.PodFQDNWithService(mariadb.ObjectMeta, podIndex, mariadb.InternalServiceKey().Name)
+	connFlags, err := ConnectionFlags(&b.CommandOpts, mariadb, WithHostConnectionFlag(host))
 	if err != nil {
 		return nil, fmt.Errorf("error getting connection flags: %v", err)
 	}

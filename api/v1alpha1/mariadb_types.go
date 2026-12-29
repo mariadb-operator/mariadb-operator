@@ -1340,6 +1340,13 @@ func (m *MariaDB) IsCordonEnabled() bool {
 	return m.IsMaintenanceModeEnabled() && m.Spec.Maintenance.Cordon
 }
 
+// IsFenced indicates whether the operator managed Services must not route traffic to the Pods. This is the case when cordoning
+// is enabled, or when a binlog replay is pending, as client writes would take the GTIDs of the transactions to be replayed.
+// Binlog replay is not supported by Galera: fencing it would leave the Services without endpoints forever.
+func (m *MariaDB) IsFenced() bool {
+	return m.IsCordonEnabled() || (!m.IsGaleraEnabled() && m.HasPendingBinlogReplay())
+}
+
 // IsCordoned indicates that the reason the database is not ready is because it is cordoned
 // Since cordoned means connections are blocked, we set the status to not ready
 func (m *MariaDB) IsCordoned() bool {
