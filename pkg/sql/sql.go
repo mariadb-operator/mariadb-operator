@@ -574,6 +574,17 @@ func (c *Client) UserExists(ctx context.Context, username, host string) (bool, e
 	return count > 0, nil
 }
 
+// HasUsers determines whether the mysql.user view contains users. A server always has users: if there are none, the view is invalid.
+// For example, an incomplete restore leaves a placeholder view that only returns NULLs, without failing when it is queried.
+func (c *Client) HasUsers(ctx context.Context) (bool, error) {
+	row := c.db.QueryRowContext(ctx, "SELECT COUNT(user) FROM mysql.user")
+	var count int
+	if err := row.Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
 type grantOpts struct {
 	grantOption bool
 }

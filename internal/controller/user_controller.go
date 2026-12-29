@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
@@ -13,7 +14,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 // UserReconciler reconciles a User object
@@ -156,10 +156,22 @@ func (wr *wrappedUserReconciler) Reconcile(ctx context.Context, mdbClient *sqlCl
 
 	exists, err := mdbClient.UserExists(ctx, username, hostname)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "Error checking if User exists")
+		// Never drop the User if its existence cannot be determined.
+		return fmt.Errorf("error checking if User exists: %v", err)
 	}
 
 	if !exists {
+		// UserExists does not return an error when the mysql.user view is a placeholder left by an incomplete restore:
+		// the view can be queried, but it only returns NULLs, so existing Users are reported as missing.
+		// Never drop the User in this case.
+		// See: https://github.com/mariadb-operator/mariadb-operator/blob/main/docs/logical_backup.md#invalid-mysqluser-view-after-restoring-a-backup-in-galera
+		hasUsers, err := mdbClient.HasUsers(ctx)
+		if err != nil {
+			return fmt.Errorf("error checking mysql.user view: %v", err)
+		}
+		if !hasUsers {
+			return errors.New("mysql.user view is invalid: it does not contain any user")
+		}
 		// This forces the user to be recreated from a clean state.
 		// It helps fixing intermediate states in mysql.global_priv and mysql.user.
 		if err := mdbClient.DropUser(ctx, accountName); err != nil {
