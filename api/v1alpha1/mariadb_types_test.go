@@ -2627,6 +2627,48 @@ var _ = Describe("MariaDB types", func() {
 		)
 	})
 
+	Describe("IsFenced", func() {
+		bootstrapFromPITR := &BootstrapFrom{
+			PointInTimeRecoveryRef: &LocalObjectReference{Name: "pitr"},
+		}
+		binlogsReplayed := MariaDBStatus{
+			Conditions: []metav1.Condition{{
+				Type:   ConditionTypeBinlogsReplayed,
+				Status: metav1.ConditionTrue,
+			}},
+		}
+		DescribeTable("should determine whether the Services are fenced",
+			func(mdb *MariaDB, expected bool) {
+				Expect(mdb.IsFenced()).To(Equal(expected))
+			},
+			Entry("replication", &MariaDB{Spec: MariaDBSpec{
+				Replication: &Replication{Enabled: true},
+			}}, false),
+			Entry("replication, binlog replay pending", &MariaDB{Spec: MariaDBSpec{
+				Replication:   &Replication{Enabled: true},
+				BootstrapFrom: bootstrapFromPITR,
+			}}, true),
+			Entry("replication, binlogs replayed", &MariaDB{Spec: MariaDBSpec{
+				Replication:   &Replication{Enabled: true},
+				BootstrapFrom: bootstrapFromPITR,
+			}, Status: binlogsReplayed}, false),
+			Entry("standalone, binlog replay pending", &MariaDB{Spec: MariaDBSpec{
+				BootstrapFrom: bootstrapFromPITR,
+			}}, true),
+			Entry("standalone, binlogs replayed", &MariaDB{Spec: MariaDBSpec{
+				BootstrapFrom: bootstrapFromPITR,
+			}, Status: binlogsReplayed}, false),
+			// Binlog replay is not supported by Galera, so fencing would never be lifted.
+			Entry("Galera, bootstrapped from PITR", &MariaDB{Spec: MariaDBSpec{
+				Galera:        &Galera{Enabled: true},
+				BootstrapFrom: bootstrapFromPITR,
+			}}, false),
+			Entry("cordoned", &MariaDB{Spec: MariaDBSpec{
+				Maintenance: &MariaDBMaintenance{Enabled: true, Cordon: true},
+			}}, true),
+		)
+	})
+
 	Describe("IsSemiSyncEnabled", func() {
 		DescribeTable("should determine whether semi-sync is enabled",
 			func(mdb *MariaDB, expected bool) {

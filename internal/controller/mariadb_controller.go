@@ -620,10 +620,7 @@ func (r *MariaDBReconciler) reconcileDefaultService(ctx context.Context, mariadb
 	selectorLabelsBuilder :=
 		labels.NewLabelsBuilder().
 			WithMariaDBSelectorLabels(mariadb)
-	if mariadb.IsMaintenanceModeEnabled() {
-		selectorLabelsBuilder = selectorLabelsBuilder.WithCordon(mariadb)
-	}
-	selectorLabels := selectorLabelsBuilder.Build()
+	selectorLabels := selectorLabelsBuilder.WithCordon(mariadb.IsFenced()).Build()
 
 	opts := builder.ServiceOpts{
 		Ports:          ports,
@@ -727,10 +724,7 @@ func (r *MariaDBReconciler) reconcilePrimaryService(ctx context.Context, mariadb
 		labels.NewLabelsBuilder().
 			WithMariaDBSelectorLabels(mariadb).
 			WithStatefulSetPod(mariadb.ObjectMeta, *mariadb.Status.CurrentPrimaryPodIndex)
-	if mariadb.IsMaintenanceModeEnabled() {
-		serviceLabelsBuilder = serviceLabelsBuilder.WithCordon(mariadb)
-	}
-	serviceLabels := serviceLabelsBuilder.Build()
+	serviceLabels := serviceLabelsBuilder.WithCordon(mariadb.IsFenced()).Build()
 
 	opts := builder.ServiceOpts{
 		Ports:          ports,
