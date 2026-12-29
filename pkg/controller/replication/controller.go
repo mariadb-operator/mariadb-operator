@@ -362,6 +362,11 @@ func (r *ReplicationReconciler) reconcilePrimaryPod(ctx context.Context, req *Re
 			primaryLogger.V(1).Info("Primary Pod already configured. Skipping reconciliation...")
 			return ctrl.Result{}, nil
 		}
+		// The repl user SQL is not applied until the binlog replay is done, so there is nothing to populate the binlog with yet.
+		if req.mariadb.HasPendingBinlogReplay() {
+			primaryLogger.V(1).Info("Binlog replay is pending. Skipping reconciliation...")
+			return ctrl.Result{}, nil
+		}
 		// In MaxScale topologies, a replica promoted to primary with log_slave_updates=OFF will have an empty gtid_binlog_pos until it receives a write.
 		// MaxScale's mariadbmon strictly requires a non-empty gtid_binlog_pos on the demotion target to safely coordinate switchovers.
 		// By forcing ConfigurePrimary to run, we ensure the replication user is reconciled (ALTER USER/GRANT), which acts as a benign DDL write, populating
