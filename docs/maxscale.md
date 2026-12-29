@@ -31,6 +31,7 @@ To better understand what MaxScale is capable of you may check the [product page
 - [Kubernetes <code>Services</code>](#kubernetes-services)
 - [Connection](#connection)
 - [High availability](#high-availability)
+- [Point-in-time recovery](#point-in-time-recovery)
 - [Suspend resources](#suspend-resources)
 - [MaxScale GUI](#maxscale-gui)
 - [MaxScale API](#maxscale-api)
@@ -589,6 +590,20 @@ Multiple `MaxScale` replicas can be specified by providing the `spec.replicas` f
 kubectl scale maxscale maxscale-galera --replicas 3
 ```
 Or even configuring an `HorizontalPodAutoscaler` to do the job automatically.
+
+## Point-in-time recovery
+
+While a binlog replay is pending in the related `MariaDB` (for example, when a `MariaDB` is recreated and bootstrapped from a `PointInTimeRecovery`), the MaxScale `Service` has no endpoints, so no new client connections reach MaxScale and no writes can advance the GTIDs during the replay. This is needed because MaxScale reaches the `MariaDB` Pods through the internal headless `Service`, which is not fenced. The `Service` routes traffic to MaxScale again once the replay completes.
+
+> [!WARNING]
+> Fencing the `Service` does not close the client sessions already established through it. By default, `readwritesplit` keeps idle sessions open when the `MariaDB` is recreated and reconnects them to the new primary (`master_reconnection`), so they can write during the replay and cause GTID conflicts.
+
+To prevent this, perform a rolling restart of MaxScale right after recreating the `MariaDB`, by updating an annotation in `spec.podMetadata`. This closes the existing sessions, and clients cannot connect again until the replay completes:
+
+```bash
+kubectl patch maxscale maxscale-repl --type merge \
+  -p "{\"spec\":{\"podMetadata\":{\"annotations\":{\"restartedAt\":\"$(date -u +%FT%TZ)\"}}}}"
+```
 
 ## Suspend resources
 
