@@ -41,6 +41,22 @@ type userSqlOpts struct {
 }
 
 func (r *userSqlReconciler) reconcileReplUserSql(ctx context.Context, client *sql.Client) error {
+	// These statements are binlogged and take the next GTIDs. Before a PITR replay, those are the GTIDs of the transactions to be replayed,
+	// which would end up duplicated in the binlog. 'ReconcileReplUser' applies them once the replay is done.
+	if r.mariadb.HasPendingBinlogReplay() {
+		r.logger.V(1).Info("Binlog replay is pending, skipping repl user reconciliation...")
+		return nil
+	}
+	return r.applyReplUserSql(ctx, client)
+}
+
+// ReconcileReplUser reconciles the replication user, even if a PITR binlog replay has just been completed.
+func ReconcileReplUser(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB, client *sql.Client, refResolver *refresolver.RefResolver,
+	logger logr.Logger) error {
+	return newUserSqlReconciler(mariadb, refResolver, logger).applyReplUserSql(ctx, client)
+}
+
+func (r *userSqlReconciler) applyReplUserSql(ctx context.Context, client *sql.Client) error {
 	r.logger.V(1).Info("Reconciling repl user")
 	opts, err := r.newReplUserOpts()
 	if err != nil {

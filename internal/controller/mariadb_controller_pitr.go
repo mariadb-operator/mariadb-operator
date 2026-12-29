@@ -54,15 +54,7 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 		result, err := r.reconcileReplayBinlogsError(ctx, mdb, logger)
 
 		if errors.Is(err, errSkipBinlogReplay) {
-			if !mdb.HasSkippedBinlogReplay() {
-				if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
-					condition.SetReplayBinlogsSkipped(status)
-					return nil
-				}); err != nil {
-					return ctrl.Result{}, fmt.Errorf("error patching MariaDB status: %v", err)
-				}
-			}
-			return ctrl.Result{}, nil
+			return ctrl.Result{}, r.reconcileSkippedBinlogReplay(ctx, mdb, logger)
 		}
 		if !result.IsZero() || err != nil {
 			return result, err
@@ -95,6 +87,9 @@ func (r *MariaDBReconciler) reconcilePITR(ctx context.Context, mdb *mariadbv1alp
 	logger.V(1).Info("Resuming GTID mode")
 	if err := r.resumeGtidMode(ctx, mdb, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("error finishing binlog replay: %v", err)
+	}
+	if err := r.reconcileReplUserAfterReplay(ctx, mdb, logger); err != nil {
+		return ctrl.Result{}, err
 	}
 	// TODO: un-fence MariaDB
 
@@ -138,6 +133,44 @@ func (r *MariaDBReconciler) resumeGtidMode(ctx context.Context, mdb *mariadbv1al
 		}
 		defer sqlClient.Close()
 		return replicationctrl.ResumeGtidStrictMode(ctx, mdb, sqlClient, r.Client, logger)
+	}
+	return nil
+}
+
+// reconcileSkippedBinlogReplay marks the binlog replay as skipped, which happens when there are no binlogs to replay and strict mode
+// is disabled. The replication user is reconciled first, as its SQL was skipped while the replay was pending and 'ConfigurePrimary'
+// is not guaranteed to run again on a primary that is already configured.
+func (r *MariaDBReconciler) reconcileSkippedBinlogReplay(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+	if mdb.HasSkippedBinlogReplay() {
+		return nil
+	}
+	if err := r.reconcileReplUserAfterReplay(ctx, mdb, logger); err != nil {
+		return err
+	}
+	if err := r.patchStatus(ctx, mdb, func(status *mariadbv1alpha1.MariaDBStatus) error {
+		condition.SetReplayBinlogsSkipped(status)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("error patching MariaDB status: %v", err)
+	}
+	return nil
+}
+
+// reconcileReplUserAfterReplay reconciles the replication user, which is not reconciled while the replay is pending.
+// Doing it afterwards, with gtid_strict_mode back on, makes its GTIDs follow the replayed ones instead of colliding with them.
+// There is no replication user in the standalone topology.
+func (r *MariaDBReconciler) reconcileReplUserAfterReplay(ctx context.Context, mdb *mariadbv1alpha1.MariaDB, logger logr.Logger) error {
+	if !mdb.IsReplicationEnabled() {
+		return nil
+	}
+	sqlClient, err := sql.NewClientWithMariaDB(ctx, mdb, r.RefResolver)
+	if err != nil {
+		return fmt.Errorf("error getting SQL client: %v", err)
+	}
+	defer sqlClient.Close()
+
+	if err := replicationctrl.ReconcileReplUser(ctx, mdb, sqlClient, r.RefResolver, logger); err != nil {
+		return fmt.Errorf("error reconciling replication user: %v", err)
 	}
 	return nil
 }
