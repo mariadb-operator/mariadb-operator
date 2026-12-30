@@ -12,6 +12,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+// ClusterRoleBindingOwnerUIDAnnotation tracks the MariaDB owner without an
+// ownerReference: a cluster-scoped object cannot be owned by a namespaced one.
+const ClusterRoleBindingOwnerUIDAnnotation = "k8s.mariadb.com/owner-uid"
+
 func (b *Builder) BuildServiceAccount(key types.NamespacedName, owner metav1.Object,
 	meta *mariadbv1alpha1.Metadata) (*corev1.ServiceAccount, error) {
 	objMeta :=
@@ -73,6 +77,10 @@ func (b *Builder) BuildClusterRoleBinding(key types.NamespacedName, owner metav1
 		metadata.NewMetadataBuilder(key).
 			WithMetadata(meta).
 			Build()
+	if objMeta.Annotations == nil {
+		objMeta.Annotations = map[string]string{}
+	}
+	objMeta.Annotations[ClusterRoleBindingOwnerUIDAnnotation] = string(owner.GetUID())
 	rb := &rbacv1.ClusterRoleBinding{
 		ObjectMeta: objMeta,
 		Subjects: []rbacv1.Subject{
@@ -84,9 +92,6 @@ func (b *Builder) BuildClusterRoleBinding(key types.NamespacedName, owner metav1
 			},
 		},
 		RoleRef: roleRef,
-	}
-	if err := controllerutil.SetControllerReference(owner, rb, b.scheme); err != nil {
-		return nil, fmt.Errorf("error setting controller reference to ClusterRoleBinding: %v", err)
 	}
 	return rb, nil
 }
