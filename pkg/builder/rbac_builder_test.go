@@ -6,6 +6,7 @@ import (
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -189,13 +190,16 @@ func TestClusterRoleBindingMeta(t *testing.T) {
 			name:    "no meta",
 			mariadb: &mariadbv1alpha1.MariaDB{},
 			wantMeta: &mariadbv1alpha1.Metadata{
-				Labels:      map[string]string{},
-				Annotations: map[string]string{},
+				Labels: map[string]string{},
+				Annotations: map[string]string{
+					ClusterRoleBindingOwnerUIDAnnotation: "",
+				},
 			},
 		},
 		{
 			name: "meta",
 			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: metav1.ObjectMeta{UID: "mariadb-uid"},
 				Spec: mariadbv1alpha1.MariaDBSpec{
 					InheritMetadata: &mariadbv1alpha1.Metadata{
 						Labels: map[string]string{
@@ -212,7 +216,8 @@ func TestClusterRoleBindingMeta(t *testing.T) {
 					"database.myorg.io": "mariadb",
 				},
 				Annotations: map[string]string{
-					"database.myorg.io": "mariadb",
+					"database.myorg.io":                  "mariadb",
+					ClusterRoleBindingOwnerUIDAnnotation: "mariadb-uid",
 				},
 			},
 		},
@@ -225,6 +230,9 @@ func TestClusterRoleBindingMeta(t *testing.T) {
 				t.Fatalf("unexpected error building ClusterRoleBinding: %v", err)
 			}
 			assertObjectMeta(t, &role.ObjectMeta, tt.wantMeta.Labels, tt.wantMeta.Annotations)
+			if len(role.OwnerReferences) != 0 {
+				t.Errorf("unexpected ownerReferences: %v", role.OwnerReferences)
+			}
 		})
 	}
 }

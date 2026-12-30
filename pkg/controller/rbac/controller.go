@@ -201,6 +201,20 @@ func (r *RBACReconciler) reconcileClusterRoleBinding(ctx context.Context, key ty
 				existingCRB.Name,
 			)
 		}
+		// Existing CRBs carry an invalid namespaced ownerReference; strip it and
+		// move ownership to the annotation so the GC stops warning.
+		if len(existingCRB.OwnerReferences) > 0 ||
+			existingCRB.Annotations[builder.ClusterRoleBindingOwnerUIDAnnotation] != string(mariadb.GetUID()) {
+			patch := client.MergeFrom(existingCRB.DeepCopy())
+			existingCRB.OwnerReferences = nil
+			if existingCRB.Annotations == nil {
+				existingCRB.Annotations = map[string]string{}
+			}
+			existingCRB.Annotations[builder.ClusterRoleBindingOwnerUIDAnnotation] = string(mariadb.GetUID())
+			if err := r.Patch(ctx, &existingCRB, patch); err != nil {
+				return fmt.Errorf("error patching ClusterRoleBinding: %v", err)
+			}
+		}
 		return nil
 	}
 	if !apierrors.IsNotFound(err) {
@@ -223,6 +237,9 @@ func isOwnedBy(owner client.Object, child client.Object) bool {
 		if ownerRef.UID == owner.GetUID() {
 			return true
 		}
+	}
+	if crb, ok := child.(*rbacv1.ClusterRoleBinding); ok {
+		return crb.Annotations[builder.ClusterRoleBindingOwnerUIDAnnotation] == string(owner.GetUID())
 	}
 	return false
 }
