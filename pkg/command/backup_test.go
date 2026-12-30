@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -1219,6 +1220,10 @@ func TestMariadbBackupRestore(t *testing.T) {
 					t.Error("Expected command to return args")
 				}
 				script := cmd.Args[0] // NewBashCommand puts the whole script here
+				cleanupIdx := strings.Index(script, "rm -rf /backup/full\n")
+				extractIdx := strings.Index(script, "mbstream -x -C /backup/full")
+				assert.NotEqual(t, -1, cleanupIdx, "backup directory should be cleaned up")
+				assert.Less(t, cleanupIdx, extractIdx, "backup directory should be cleaned up before extracting")
 				if tt.wantCleanup {
 					assert.Contains(t, script, "rm -rf /var/lib/mysql/*")
 				} else {

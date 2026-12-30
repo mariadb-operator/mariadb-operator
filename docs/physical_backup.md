@@ -569,6 +569,8 @@ spec:
 
 In the examples above, a PVC with the default `StorageClass` will be provisioned to be used as staging area.
 
+When sizing the staging area for a restoration, take into account that it holds the compressed backup, the uncompressed backup and the extracted files at the same time. In practice, this means more than twice the size of your data.
+
 ## `VolumeSnapshots`
 
 > [!IMPORTANT]
