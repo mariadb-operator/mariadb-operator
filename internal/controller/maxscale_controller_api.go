@@ -381,6 +381,16 @@ func (m *maxScaleAPI) patchMaxScaleConfigSync(ctx context.Context) error {
 		},
 	}
 
+	if m.mxs.Spec.Config.Params == nil {
+		attrs.Parameters.Params = mxsclient.NewMapParams(nil)
+	} else {
+		attrs.Parameters.Params = mxsclient.NewMapParams(m.mxs.Spec.Config.Params)
+	}
+
+	if _, ok := attrs.Parameters.Params.Get("admin_host"); !ok && m.mxs.IsIPv6() {
+		attrs.Parameters.Params.Set("admin_host", "::")
+	}
+
 	return m.client.MaxScale.Patch(ctx, &attrs)
 }
 
