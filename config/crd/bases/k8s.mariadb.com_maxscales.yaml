@@ -490,6 +490,22 @@ spec:
               config:
                 description: Config defines the MaxScale configuration.
                 properties:
+                  emptyDir:
+                    description: |-
+                      EmptyDir configures the medium and size limit of the emptyDir volumes used for the MaxScale run, log and cache directories.
+                      The size limit applies to each volume separately. If not provided, emptyDirs with the Kubernetes defaults are used.
+                    properties:
+                      medium:
+                        description: StorageMedium defines ways that storage can be
+                          allocated to a volume.
+                        type: string
+                      sizeLimit:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                    type: object
                   params:
                     additionalProperties:
                       type: string

@@ -604,6 +604,8 @@ Refer to the Kubernetes docs: https://kubernetes.io/docs/reference/generated/kub
 _Appears in:_
 - [MariaDBVolume](#mariadbvolume)
 - [MariaDBVolumeSource](#mariadbvolumesource)
+- [MaxScaleConfig](#maxscaleconfig)
+- [Storage](#storage)
 - [StorageVolumeSource](#storagevolumesource)
 - [Volume](#volume)
 - [VolumeSource](#volumesource)
@@ -1650,6 +1652,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `params` _object (keys:string, values:string)_ | Params is a key value pair of parameters to be used in the MaxScale static configuration file.<br />Any parameter supported by MaxScale may be specified here. See reference:<br />https://mariadb.com/kb/en/mariadb-maxscale-2308-mariadb-maxscale-configuration-guide/#global-settings. |  | Optional: \{\} <br /> |
 | `volumeClaimTemplate` _[VolumeClaimTemplate](#volumeclaimtemplate)_ | VolumeClaimTemplate provides a template to define the PVCs for storing MaxScale runtime configuration files. It is defaulted if not provided. |  | Optional: \{\} <br /> |
+| `emptyDir` _[EmptyDirVolumeSource](#emptydirvolumesource)_ | EmptyDir configures the medium and size limit of the emptyDir volumes used for the MaxScale run, log and cache directories.<br />The size limit applies to each volume separately. If not provided, emptyDirs with the Kubernetes defaults are used. |  | Optional: \{\} <br /> |
 | `sync` _[MaxScaleConfigSync](#maxscaleconfigsync)_ | Sync defines how to replicate configuration across MaxScale replicas. It is defaulted when HA is enabled. |  | Optional: \{\} <br /> |
 
 
@@ -3269,6 +3272,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `ephemeral` _boolean_ | Ephemeral indicates whether to use ephemeral storage in the PVCs. It is only compatible with non HA MariaDBs. |  | Optional: \{\} <br /> |
+| `emptyDir` _[EmptyDirVolumeSource](#emptydirvolumesource)_ | EmptyDir configures the medium and size limit of the emptyDir volume used for ephemeral storage. It requires 'ephemeral' to be set to 'true'.<br />If not provided, an emptyDir with the Kubernetes defaults is used. |  | Optional: \{\} <br /> |
 | `size` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#quantity-resource-api)_ | Size of the PVCs to be mounted by MariaDB. Required if not provided in 'VolumeClaimTemplate'. It supersedes the storage size specified in 'VolumeClaimTemplate'. |  | Optional: \{\} <br /> |
 | `storageClassName` _string_ | StorageClassName to be used to provision the PVCS. It supersedes the 'StorageClassName' specified in 'VolumeClaimTemplate'.<br />If not provided, the default 'StorageClass' configured in the cluster is used. |  | Optional: \{\} <br /> |
 | `resizeInUseVolumes` _boolean_ | ResizeInUseVolumes indicates whether the PVCs can be resized. The 'StorageClassName' used should have 'allowVolumeExpansion' set to 'true' to allow resizing.<br />It defaults to true. |  | Optional: \{\} <br /> |

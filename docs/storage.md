@@ -129,6 +129,28 @@ spec:
 
 This may be useful more multiple use cases, like provisioning ephemeral `MariaDBs` for the integration tests of your CI.
 
+The data is stored in an [`emptyDir`](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir) volume. By default, it has no size limit and uses the default storage medium of the node. You can configure both by setting `emptyDir`:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb
+spec:
+  ...
+  storage:
+    ephemeral: true
+    emptyDir:
+      medium: Memory
+      sizeLimit: 1Gi
+```
+
+Take into account the following considerations:
+- `emptyDir` is only accepted when `ephemeral = true`.
+- When the volume grows beyond `sizeLimit`, Kubernetes evicts the `Pod` and the data is lost. With `medium: Memory`, the volume cannot grow beyond `sizeLimit` and writes fail instead.
+- With `medium: Memory`, the data counts against the memory limit of the container. Size `resources.limits.memory` accordingly, otherwise the container may be OOM killed.
+- Updating `emptyDir` [triggers an update](./updates.md#trigger-updates), which recreates the `Pod`, and therefore the data is lost.
+
 ## Reference
 - [API reference](./api_reference.md)
 - [Example suite](../examples/)

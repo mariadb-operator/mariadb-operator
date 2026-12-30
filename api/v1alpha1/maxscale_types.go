@@ -288,6 +288,11 @@ type MaxScaleConfig struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	VolumeClaimTemplate VolumeClaimTemplate `json:"volumeClaimTemplate"`
+	// EmptyDir configures the medium and size limit of the emptyDir volumes used for the MaxScale run, log and cache directories.
+	// The size limit applies to each volume separately. If not provided, emptyDirs with the Kubernetes defaults are used.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	EmptyDir *EmptyDirVolumeSource `json:"emptyDir,omitempty"`
 	// Sync defines how to replicate configuration across MaxScale replicas. It is defaulted when HA is enabled.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}

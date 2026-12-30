@@ -1527,6 +1527,49 @@ var _ = Describe("MariaDB types", func() {
 				false,
 			),
 			Entry(
+				"EmptyDir and ephemeral not set",
+				&MariaDB{
+					Spec: MariaDBSpec{
+						Storage: Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+							EmptyDir: &EmptyDirVolumeSource{
+								SizeLimit: ptr.To(resource.MustParse("300Mi")),
+							},
+						},
+					},
+				},
+				true,
+			),
+			Entry(
+				"EmptyDir and ephemeral disabled",
+				&MariaDB{
+					Spec: MariaDBSpec{
+						Storage: Storage{
+							Ephemeral: ptr.To(false),
+							Size:      ptr.To(resource.MustParse("100Mi")),
+							EmptyDir: &EmptyDirVolumeSource{
+								SizeLimit: ptr.To(resource.MustParse("300Mi")),
+							},
+						},
+					},
+				},
+				true,
+			),
+			Entry(
+				"EmptyDir and ephemeral enabled",
+				&MariaDB{
+					Spec: MariaDBSpec{
+						Storage: Storage{
+							Ephemeral: ptr.To(true),
+							EmptyDir: &EmptyDirVolumeSource{
+								SizeLimit: ptr.To(resource.MustParse("300Mi")),
+							},
+						},
+					},
+				},
+				false,
+			),
+			Entry(
 				"Zero size",
 				&MariaDB{
 					Spec: MariaDBSpec{

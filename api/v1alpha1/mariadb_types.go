@@ -76,6 +76,11 @@ type Storage struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:booleanSwitch","urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Ephemeral *bool `json:"ephemeral,omitempty" webhook:"inmutableinit"`
+	// EmptyDir configures the medium and size limit of the emptyDir volume used for ephemeral storage. It requires 'ephemeral' to be set to 'true'.
+	// If not provided, an emptyDir with the Kubernetes defaults is used.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	EmptyDir *EmptyDirVolumeSource `json:"emptyDir,omitempty"`
 	// Size of the PVCs to be mounted by MariaDB. Required if not provided in 'VolumeClaimTemplate'. It supersedes the storage size specified in 'VolumeClaimTemplate'.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:text"}
@@ -110,6 +115,9 @@ type Storage struct {
 
 // Storage determines whether a Storage object is valid.
 func (s *Storage) Validate(mdb *MariaDB) error {
+	if s.EmptyDir != nil && !ptr.Deref(s.Ephemeral, false) {
+		return errors.New("emptyDir is only supported when ephemeral storage is enabled")
+	}
 	if s.Ephemeral != nil {
 		if *s.Ephemeral && mdb.IsHAEnabled() {
 			return errors.New("ephemeral storage is only compatible with non HA MariaDBs")
