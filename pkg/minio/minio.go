@@ -350,15 +350,20 @@ func (c *Client) GetCredentials() *credentials.Credentials {
 
 func (c *Client) putObjectOptions() (*minio.PutObjectOptions, error) {
 	putOpts := minio.PutObjectOptions{}
-	if sse, err := c.getSSEC(); err != nil {
+	ssec, err := c.getSSEC()
+	if err != nil {
 		return nil, fmt.Errorf("error creating SSE-C encryption: %v", err)
-	} else if sse != nil {
-		putOpts.ServerSideEncryption = sse
-		return &putOpts, nil
 	}
 	// SSE-S3 and SSE-KMS only apply to uploads, S3 decrypts on reads by itself.
-	if sse, err := c.getSSE(); err != nil {
+	sse, err := c.getSSE()
+	if err != nil {
 		return nil, fmt.Errorf("error creating server-side encryption: %v", err)
+	}
+	if ssec != nil && sse != nil {
+		return nil, fmt.Errorf("SSE-C and server-side encryption (SSE-S3/SSE-KMS) cannot be used together")
+	}
+	if ssec != nil {
+		putOpts.ServerSideEncryption = ssec
 	} else if sse != nil {
 		putOpts.ServerSideEncryption = sse
 	}

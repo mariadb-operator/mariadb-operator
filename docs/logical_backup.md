@@ -251,6 +251,8 @@ spec:
 
 `sse` and `ssec` cannot be used together. No extra configuration is needed to restore these backups, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
 
+See [`backup_s3_sse.yaml`](../examples/manifests/backup_s3_sse.yaml) for an SSE-S3 example against the local RustFS installation.
+
 ## `Restore` CR
 
 You can easily restore a `Backup` in your `MariaDB` instance by creating the following resource:

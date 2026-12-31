@@ -221,6 +221,8 @@ spec:
 
 `sse` and `ssec` cannot be used together. No extra configuration is needed to restore these backups, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
 
+See [`physicalbackup_s3_sse.yaml`](../examples/manifests/physicalbackup_s3_sse.yaml) for an SSE-S3 example against the local RustFS installation.
+
 ## Retention policy
 
 You can define a retention policy both for backups based on `mariadb-backup` and for `VolumeSnapshots`. The retention policy allows you to specify how long backups should be retained before they are automatically deleted. This can be defined via the `maxRetention` field in the `PhysicalBackup` resource:

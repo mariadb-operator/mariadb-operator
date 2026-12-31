@@ -38,3 +38,10 @@ service:
     port: 9000
   console:
     port: 9001
+
+# SSE-S3 (AES256) wrapping key, required by RustFS to serve SSE-S3 uploads when
+# no KMS wrapping key is configured. Development-only value: never use it in
+# production, and rotate it if this installation ever leaves a local cluster.
+extraEnv:
+  - name: RUSTFS_SSE_S3_MASTER_KEY
+    value: "MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXY="
