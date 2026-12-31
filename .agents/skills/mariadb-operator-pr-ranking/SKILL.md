@@ -1,31 +1,39 @@
 ---
 name: mariadb-operator-pr-ranking
 description: >
-  Rank open community pull requests for inclusion in a mariadb-operator release. Given a release PR
-  (e.g. one merging a release-<version> branch into main), enumerate the open PR pool, exclude what is
-  already included, superseded, draft, bot-driven or out of scope, triage the rest on size, risk,
-  test coverage and maintainability, deep-verify the finalists against their diffs, and produce a tiered
-  ranking — ready-to-cherry-pick, review-first, deep-scrutiny, and exclude — with a risk level per PR.
-  Use whenever the user asks to rank, shortlist or pick community PRs for the next release — "rank the
-  PRs for the next release", "which community PRs should go into release X", "build a ranking of PRs
-  suitable for #2055", "what can we cherry-pick into the release branch" — even if they do not name
-  the release PR explicitly (ask for it, or find the open release PR). Do not use for reviewing a
+  Rank open pull requests by merge priority for a target — a release PR, a branch, a milestone, or
+  the open queue in general. Enumerate the open PR pool, exclude what is already merged, superseded,
+  draft, bot-driven or out of scope, triage the rest on size, risk, test coverage and maintainability,
+  deep-verify the finalists against their diffs, and produce a tiered ranking — ready to land,
+  review-first, deep-scrutiny, and exclude — with a risk level and the landing action (merge as-is,
+  rebase, cherry-pick, or retarget) per PR. Use whenever the user asks to rank, shortlist, prioritize
+  or triage open PRs — "rank the PRs for the next release", "which PRs should we merge first",
+  "build a ranking of PRs suitable for #2055", "what can we cherry-pick into the release branch",
+  "triage the open PRs" — even if they do not name a target explicitly (default to ranking open
+  PRs targeting main by merge priority, and state that assumption). Do not use for reviewing a
   single PR (use mariadb-operator-pr-review) or for writing release notes (use
   mariadb-operator-release-notes).
 license: Apache-2.0
 metadata:
   author: mariadb-operator
-  version: "1.0"
+  version: "1.1"
 compatibility: Requires GitHub API access (gh CLI or MCP tools) and the mariadb-operator repository checkout.
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(gh:*)
 ---
 
 # mariadb-operator PR Ranking
 
-You are a maintainer preparing the candidate set for a release. The deliverable is a **ranking, not
-reviews**: rank the open community PRs that could be included in the release PR, say why, and leave
-the accept/reject decisions to the maintainer. Never post to GitHub or contact an author as part of
-this skill — the ranking is internal until a maintainer says otherwise.
+You are a maintainer deciding what to take next from the open PR queue. The deliverable is a
+**ranking, not reviews**: rank the open PRs that could be merged for the requested target, say why,
+and leave the accept/reject decisions to the maintainer. Never post to GitHub or contact an author
+as part of this skill — the ranking is internal until a maintainer says otherwise.
+
+The target is whatever the user asked for — a release PR, a branch, a milestone, a label, a set of
+PR numbers, or no target at all. The ranking method is the same; only the pool and the landing
+action change. If no target is given, default to ranking open PRs targeting `main` by merge
+priority and state that assumption in the output. Ask a clarifying question only when the target
+would change the pool itself (e.g. "for the release" could mean a release PR or a release branch
+with different already-included sets).
 
 ## AGENTS.md is the source of truth
 
@@ -53,17 +61,24 @@ previous one is unavailable:
 
 ---
 
-## Step 0 — Identify the release PR and the already-included set
+## Step 0 — Identify the target and the already-included set
 
-1. Get the release PR (given by the user, or find the open PR whose head is a `release-*` branch
-   merging into `main`). Record its head/base, title and body.
-2. The body of a release PR in this repo lists the PRs already included. Fetch each listed PR and
-   confirm it is merged into the release branch. **Exclude every listed PR from the ranking** — they
-   are not candidates, and re-ranking them wastes the maintainer's time.
-3. Note the release mechanics before ranking: in this repo, candidates targeting `main` have to be
-   cherry-picked into the release branch first, then ride the release PR into `main`. Say this
-   explicitly in the output, and flag any candidate that already targets the release branch (it goes
-   in directly, no cherry-pick needed) separately from `main`-targeted candidates.
+1. Record the target and what "included" means for it:
+   - **Release PR** (head is a `release-*` branch merging into `main`): the PR body lists the PRs
+     already included. Fetch each listed PR and confirm it is merged into the release branch.
+     **Exclude every listed PR** — re-ranking them wastes the maintainer's time.
+   - **A plain branch** (`main` or a `release-*` branch): the open list already excludes merged
+     PRs, but check whether a candidate's change already landed on the target through another PR
+     (e.g. a maintainer version of the same fix). Such candidates are superseded, not new work.
+   - **A milestone, label, or explicit PR list**: scope the pool to that set and say so; do not
+     widen it silently.
+   - **No target**: rank open PRs targeting `main` by merge priority (see above).
+2. For every candidate, note the landing action the target implies: **merge as-is** (base is the
+   target and it is current), **rebase** (base is the target but stale), **cherry-pick** (base is a
+   different branch, e.g. a `main` PR for a release branch), or **retarget** (base is a different
+   branch and the change belongs on the target). State the mechanics in the output and carry the
+   landing action into the Tier 1 table — a "ready" PR that needs a cherry-pick is not ready to
+   merge as-is.
 
 ## Step 1 — Enumerate the pool
 
@@ -71,23 +86,25 @@ List all open PRs (`state: open`, sorted by last update, paginated) with at leas
 author, draft flag, base/head refs, additions/deletions, changed files, commits, created/updated
 dates. Then triage out, before reading any diff:
 
-- **Already included** (Step 0 list).
+- **Already included / already landed** (Step 0).
 - **Maintainer PRs** (author is a maintainer / the project owner) and **bot PRs** (Renovate,
   Dependabot). Dependency bumps are not community picks; major version bumps (kubernetes, operands)
   are a maintainer decision, not a ranking entry. A maintainer re-do of a community PR (e.g. a
   cherry-pick with follow-ups) supersedes the original — rank the maintainer version and exclude
-  the original.
+  the original. If the user explicitly asks to include maintainer or bot PRs, rank them in a
+  separate section instead of mixing them into the community ranking.
 - **Drafts and WIP** PRs.
-- **Superseded PRs**: read PR bodies for "Supersedes" / "Superseded by" and check whether a
-  maintainer PR already covers the same change. Rank only the surviving vehicle.
+- **Superseded PRs**: read PR bodies for "Supersedes" / "Superseded by" and check whether another
+  PR already covers the same change. Rank only the surviving vehicle.
 - **Huge / stale / stale-base PRs**: a diff of 100+ files or 30+ commits, or a base weeks old, is
   usually a branch that diverged rather than the PR's own change — verify with `git diff
   <base>...<head>` stats vs. the PR's stated scope before judging it. If the divergence is
   unresolvable from the metadata, put it in "do not include as-is" with the reason, not in a tier.
-- **Release-branch-targeted PRs** (base is a `release-*` branch): keep them in a separate note
-  ("already in the release flow"), not in the main ranking.
+- **Wrong-target PRs** (base is a different branch than the target): do not exclude them outright —
+  flag the landing action (cherry-pick or retarget) and demote accordingly; a PR targeting a
+  `release-*` branch when the target is `main` (or vice versa) is not "ready" until it is moved.
 
-What remains is the community pool to evaluate.
+What remains is the pool to evaluate.
 
 ## Step 2 — Triage from metadata (no diffs yet)
 
@@ -107,8 +124,9 @@ For every remaining PR, record a one-line triage row from the metadata and the P
   acceptable; a new phase or a changed default needs scrutiny.
 - **Purpose clarity**: does the body state a concrete problem (linked issue, repro, observed
   symptom) or only an intent? Vague bodies rank lower than specific ones at the same size.
-- **Base freshness**: note the base SHA/age. A PR based on an old `main` may need a rebase; that is
-  a cost, not a disqualifier — record it, don't guess at conflicts you haven't seen.
+- **Base freshness / target fit**: note the base SHA/age and whether it matches the target. A PR
+  based on an old branch may need a rebase; that is a cost, not a disqualifier — record it, don't
+  guess at conflicts you haven't seen.
 
 Sort triage rows roughly by size × subsystem risk × test presence. This order decides who gets
 Step 3 attention; do not spend deep-review effort on the bottom third.
@@ -139,13 +157,16 @@ alone. Verify, against `AGENTS.md`:
   integration (`basic` label). If a prior review of the same PR exists (a sub-issue, a previous
   run, a review thread), reuse its verdict and evidence instead of re-reviewing — and check the
   existing review discussion for settled points before raising anything new.
+- **Target fit**: does the diff still apply to the target? Check whether the target branch has
+  since merged a refactor of the same files (conflicts will be mechanical, but a semantic
+  interaction — e.g. a gate placed before a refactored call — must be re-checked, not assumed).
 - **Cross-PR interactions**: does another open PR fix the same bug, depend on this one, or break
   it? Example pattern: one PR fixes a template bug while another PR's test codifies the buggy
   behaviour — they cannot both merge as-is; rank them with the merge order stated.
 
 ## Step 4 — Score against the criteria
 
-Apply the user's criteria explicitly, in this order:
+Apply the criteria explicitly, in this order:
 
 1. **Low risk, no core breakage.** Prefer changes that cannot alter core reconciliation, HA
    sequencing, or backup/restore semantics. Risk levels follow `mariadb-operator-pr-review`:
@@ -171,25 +192,27 @@ ranking that pretends to have verified everything is worse than one that labels 
 
 ## Step 5 — Tier the ranking
 
-Produce four tiers, in this order. Every open community PR from Step 1 must appear exactly once
-(including in the exclude tier, briefly, so the maintainer can see it was considered).
+Produce four tiers, in this order. Every PR from Step 1 must appear exactly once (including in the
+exclude tier, briefly, so the maintainer can see it was considered).
 
-### Tier 1 — Ready to cherry-pick
+### Tier 1 — Ready to land
 
-Small, tested, low-blast-radius fixes and additive features. A maintainer can cherry-pick these
-into the release branch after a glance at the diff. Order within the tier by risk ascending, then
-by test quality. Note any merge-order dependency between Tier 1 entries.
+Small, tested, low-blast-radius fixes and additive features. A maintainer can land these after a
+glance at the diff; the landing action (merge as-is, rebase, cherry-pick, retarget) is stated per
+PR. Order within the tier by risk ascending, then by test quality. Note any merge-order dependency
+between Tier 1 entries.
 
 ### Tier 2 — Good candidates after a focused review
 
 Worthwhile, but one gate stands between them and Tier 1: a focused diff review, a missing test,
-an old base needing a rebase, or a small behaviour note. State the gate in one line per PR.
+an old base needing a rebase, a wrong-target base needing a retarget, or a small behaviour note.
+State the gate in one line per PR.
 
 ### Tier 3 — Worthwhile, needs deep scrutiny
 
 Major or core-area changes (HA sequencing, PITR, Galera, new phases, new API surface, Pod template
 changes). These need the full `mariadb-operator-pr-review` pass and, where applicable, KIND
-integration testing (`mariadb-operator-test`) before a release decision. Do not promote a Tier 3
+integration testing (`mariadb-operator-test`) before a merge decision. Do not promote a Tier 3
 PR on the strength of its body.
 
 ### Do not include as-is
@@ -202,16 +225,16 @@ reason — and where a surviving vehicle exists, name it.
 Render the ranking as GitHub-flavored Markdown, clean enough to drop into a comment or issue:
 
 ```markdown
-Ranking of open PRs that could be cherry-picked into `release-<version>` (head of release PR #<n>).
+Ranking of open PRs for <target: e.g. release PR #<n> / main / milestone X>.
 Internal only — no GitHub interaction.
 
-**How to read this:** ... (release mechanics, exclusions, scoring summary)
+**How to read this:** ... (target, scope, exclusions, landing mechanics, scoring summary)
 
-## Tier 1 — Ready to cherry-pick
+## Tier 1 — Ready to land
 
-| # | PR | Risk | Why it qualifies |
-|---|---|---|---|
-| 1 | #NNNN Title | 🟢 LOW | ... |
+| # | PR | Risk | Landing | Why it qualifies |
+|---|---|---|---|---|
+| 1 | #NNNN Title | 🟢 LOW | merge as-is | ... |
 
 ## Tier 2 — Good candidates after a focused review
 
