@@ -497,6 +497,16 @@ func TestS3PutObjectOptionsSSE(t *testing.T) {
 			opts:    MinioOpts{SSEType: "foo"},
 			wantErr: true,
 		},
+		{
+			name:    "SSE-C and SSE-S3 together",
+			opts:    MinioOpts{SSECCustomerKey: ssecKey, SSEType: "AES256"},
+			wantErr: true,
+		},
+		{
+			name:    "SSE-C and SSE-KMS together",
+			opts:    MinioOpts{SSECCustomerKey: ssecKey, SSEType: "aws:kms"},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {

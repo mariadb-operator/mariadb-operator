@@ -1,0 +1,32 @@
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  name: backup
+spec:
+  mariaDbRef:
+    name: mariadb
+  maxRetention: 720h # 30 days
+  # ignoreGlobalPriv: true
+  compression: gzip
+  storage:
+    s3:
+      bucket: backups
+      prefix: mariadb
+      endpoint: rustfs-svc.rustfs.svc.cluster.local:9000
+      region:  us-east-1
+      # Request server-side encryption with S3-managed keys (SSE-S3) on uploads.
+      # Use `type: aws:kms` (with an optional `kmsKeyId`) for SSE-KMS instead.
+      # `sse` cannot be combined with `ssec`.
+      sse:
+        type: AES256
+      accessKeyIdSecretKeyRef:
+        name: rustfs
+        key: access-key-id
+      secretAccessKeySecretKeyRef:
+        name: rustfs
+        key: secret-access-key
+      tls:
+        enabled: true
+        caSecretKeyRef:
+          name: rustfs-ca
+          key: ca.crt

@@ -10,6 +10,7 @@ import (
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
 	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/command"
 	galeraresources "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/galera/resources"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
 	"github.com/stretchr/testify/assert"
@@ -3823,6 +3824,41 @@ func TestJobPhysicalBackupVolumes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestS3OptsSSE(t *testing.T) {
+	tests := []struct {
+		name       string
+		sse        *mariadbv1alpha1.SSEConfig
+		wantType   string
+		wantKMSKey string
+	}{
+		{
+			name: "no SSE",
+		},
+		{
+			name:     "SSE-S3",
+			sse:      &mariadbv1alpha1.SSEConfig{Type: mariadbv1alpha1.SSETypeS3},
+			wantType: "AES256",
+		},
+		{
+			name:       "SSE-KMS with key",
+			sse:        &mariadbv1alpha1.SSEConfig{Type: mariadbv1alpha1.SSETypeKMS, KMSKeyID: "alias/mariadb-backups"},
+			wantType:   "aws:kms",
+			wantKMSKey: "alias/mariadb-backups",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := &command.BackupOpts{}
+			for _, opt := range s3Opts(&mariadbv1alpha1.S3{SSE: tt.sse}) {
+				opt(opts)
+			}
+			assert.Equal(t, tt.wantType, opts.S3SSEType)
+			assert.Equal(t, tt.wantKMSKey, opts.S3SSEKMSKey)
+		})
+	}
+	assert.Nil(t, s3Opts(nil))
 }
 
 func hasVolumePVC(volumes []corev1.Volume, volumeName string) bool {
