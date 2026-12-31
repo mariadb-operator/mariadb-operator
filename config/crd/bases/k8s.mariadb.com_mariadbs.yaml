@@ -6884,6 +6884,10 @@ spec:
                 description: ScaleOutInitialIndex is the initial index where the scale
                   out operation started.
                 type: integer
+              selector:
+                description: Selector is the label selector of the MariaDB Pods, as
+                  used by the scale subresource.
+                type: string
               tls:
                 description: TLS aggregates the status of the certificates used by
                   the MariaDB instance.
@@ -6971,6 +6975,7 @@ spec:
     storage: true
     subresources:
       scale:
+        labelSelectorPath: .status.selector
         specReplicasPath: .spec.replicas
         statusReplicasPath: .status.replicas
       status: {}

@@ -838,6 +838,10 @@ type MaxScaleStatus struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:podCount"}
 	Replicas int32 `json:"replicas,omitempty"`
+	// Selector is the label selector of the MaxScale Pods, as used by the scale subresource.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=status
+	Selector string `json:"selector,omitempty"`
 	// PrimaryServer is the primary server in the MaxScale API.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status
@@ -905,7 +909,7 @@ func (s *MaxScaleStatus) GetPrimaryServer() *string {
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=mxs
 // +kubebuilder:subresource:status
-// +kubebuilder:subresource:scale:specpath=.spec.replicas,statuspath=.status.replicas
+// +kubebuilder:subresource:scale:specpath=.spec.replicas,statuspath=.status.replicas,selectorpath=.status.selector
 // +kubebuilder:printcolumn:name="Ready",type="string",JSONPath=".status.conditions[?(@.type==\"Ready\")].status"
 // +kubebuilder:printcolumn:name="Status",type="string",JSONPath=".status.conditions[?(@.type==\"Ready\")].message"
 // +kubebuilder:printcolumn:name="Primary",type="string",JSONPath=".status.primaryServer"

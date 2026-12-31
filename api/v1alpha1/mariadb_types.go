@@ -874,6 +874,10 @@ type MariaDBStatus struct {
 	// Replicas indicates the number of current instances.
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:podCount"}
 	Replicas int32 `json:"replicas,omitempty"`
+	// Selector is the label selector of the MariaDB Pods, as used by the scale subresource.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=status
+	Selector string `json:"selector,omitempty"`
 	// CurrentPrimaryPodIndex is the primary Pod index.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=status
@@ -945,7 +949,7 @@ func (s *MariaDBStatus) UpdateCurrentPrimary(mariadb *MariaDB, index int) {
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:shortName=mdb
 // +kubebuilder:subresource:status
-// +kubebuilder:subresource:scale:specpath=.spec.replicas,statuspath=.status.replicas
+// +kubebuilder:subresource:scale:specpath=.spec.replicas,statuspath=.status.replicas,selectorpath=.status.selector
 // +kubebuilder:printcolumn:name="Ready",type="string",JSONPath=".status.conditions[?(@.type==\"Ready\")].status"
 // +kubebuilder:printcolumn:name="Status",type="string",JSONPath=".status.conditions[?(@.type==\"Ready\")].message"
 // +kubebuilder:printcolumn:name="Primary",type="string",JSONPath=".status.currentPrimary"

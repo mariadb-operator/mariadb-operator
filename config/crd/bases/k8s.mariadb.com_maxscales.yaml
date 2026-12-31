@@ -2800,6 +2800,10 @@ spec:
                 description: Replicas indicates the number of current instances.
                 format: int32
                 type: integer
+              selector:
+                description: Selector is the label selector of the MaxScale Pods,
+                  as used by the scale subresource.
+                type: string
               servers:
                 description: Servers is the state of the servers in the MaxScale API.
                 items:
@@ -2947,6 +2951,7 @@ spec:
     storage: true
     subresources:
       scale:
+        labelSelectorPath: .status.selector
         specReplicasPath: .spec.replicas
         statusReplicasPath: .status.replicas
       status: {}
