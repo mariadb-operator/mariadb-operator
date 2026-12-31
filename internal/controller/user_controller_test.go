@@ -5,9 +5,12 @@ import (
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
@@ -614,6 +617,131 @@ var _ = Describe("User", Label("basic"), func() {
 		By("Expecting credentials to be valid")
 		testConnection(userKey.Name, testPasswordSecretRef, testTLSClientCertRef, databaseKey.Name, true)
 	})
+})
+
+var _ = Describe("User SQL state", Label("basic"), func() {
+	var sqlClient *sql.Client
+
+	BeforeEach(func() {
+		By("Waiting for MariaDB to be ready")
+		expectMariadbReady(testCtx, k8sClient, testMdbkey)
+
+		var mdb mariadbv1alpha1.MariaDB
+		Expect(k8sClient.Get(testCtx, testMdbkey, &mdb)).To(Succeed())
+		var err error
+		sqlClient, err = sql.NewClientWithMariaDB(testCtx, &mdb, refresolver.New(k8sClient))
+		Expect(err).ToNot(HaveOccurred())
+		DeferCleanup(func() {
+			sqlClient.Close()
+		})
+	})
+
+	DescribeTable("should not drop User when its existence cannot be determined", func(name, invalidView, wantMessage string) {
+		userKey := types.NamespacedName{
+			Name:      name,
+			Namespace: testNamespace,
+		}
+		user := mariadbv1alpha1.User{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      userKey.Name,
+				Namespace: userKey.Namespace,
+			},
+			Spec: mariadbv1alpha1.UserSpec{
+				MariaDBRef: mariadbv1alpha1.MariaDBRef{
+					ObjectReference: mariadbv1alpha1.ObjectReference{
+						Name: testMdbkey.Name,
+					},
+					WaitForIt: true,
+				},
+				PasswordSecretKeyRef: &testPasswordSecretRef,
+				MaxUserConnections:   20,
+			},
+		}
+		Expect(k8sClient.Create(testCtx, &user)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(k8sClient.Delete(testCtx, &user)).To(Succeed())
+		})
+
+		By("Expecting User to be ready eventually")
+		Eventually(func() bool {
+			if err := k8sClient.Get(testCtx, userKey, &user); err != nil {
+				return false
+			}
+			return user.IsReady()
+		}, testTimeout, testInterval).Should(BeTrue())
+
+		accountName := user.AccountName()
+		username := user.UsernameOrDefault()
+		hostname := user.HostnameOrDefault()
+
+		By("Granting a privilege not managed by a Grant")
+		// DROP USER removes all the privileges of the account, this one is used to detect whether the User has been dropped.
+		Expect(sqlClient.Exec(testCtx, "GRANT SELECT ON mysql.global_priv TO "+accountName)).To(Succeed())
+
+		By("Replacing the mysql.user view with an invalid one")
+		var viewName, createView, charset, collation string
+		Expect(sqlClient.QueryRow(testCtx, "SHOW CREATE VIEW mysql.user").Scan(&viewName, &createView, &charset, &collation)).To(Succeed())
+		Expect(createView).To(HavePrefix("CREATE "))
+		restoreView := func() {
+			Expect(sqlClient.Exec(testCtx, "CREATE OR REPLACE "+createView[len("CREATE "):])).To(Succeed())
+		}
+		DeferCleanup(restoreView)
+		Expect(sqlClient.Exec(testCtx, invalidView)).To(Succeed())
+
+		By("Updating User to trigger a reconciliation")
+		Expect(k8sClient.Get(testCtx, userKey, &user)).To(Succeed())
+		user.Spec.MaxUserConnections = 21
+		Expect(k8sClient.Update(testCtx, &user)).To(Succeed())
+
+		By("Expecting User not to be ready eventually")
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(testCtx, userKey, &user)).To(Succeed())
+			g.Expect(user.IsReady()).To(BeFalse())
+			ready := meta.FindStatusCondition(user.Status.Conditions, mariadbv1alpha1.ConditionTypeReady)
+			g.Expect(ready).ToNot(BeNil())
+			g.Expect(ready.Message).To(ContainSubstring(wantMessage))
+		}, testTimeout, testInterval).Should(Succeed())
+
+		By("Restoring the mysql.user view")
+		restoreView()
+
+		By("Expecting User to be reconciled")
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(testCtx, userKey, &user)).To(Succeed())
+			g.Expect(user.IsReady()).To(BeTrue())
+			var maxUserConnections string
+			g.Expect(sqlClient.QueryRow(
+				testCtx,
+				"SELECT JSON_VALUE(Priv, '$.max_user_connections') FROM mysql.global_priv WHERE User=? AND Host=?",
+				username,
+				hostname,
+			).Scan(&maxUserConnections)).To(Succeed())
+			g.Expect(maxUserConnections).To(Equal("21"))
+		}, testTimeout, testInterval).Should(Succeed())
+
+		By("Expecting User not to have been dropped")
+		var count int
+		Expect(sqlClient.QueryRow(
+			testCtx,
+			"SELECT COUNT(*) FROM mysql.tables_priv WHERE User=? AND Host=? AND Db='mysql' AND Table_name='global_priv'",
+			username,
+			hostname,
+		).Scan(&count)).To(Succeed())
+		Expect(count).To(Equal(1))
+	},
+		Entry(
+			"when the definer of the mysql.user view does not exist",
+			"user-missing-definer-test",
+			"CREATE OR REPLACE DEFINER='missing'@'localhost' VIEW mysql.user AS SELECT Host, User FROM mysql.global_priv",
+			"error checking if User exists",
+		),
+		Entry(
+			"when the mysql.user view is a mariadb-dump placeholder",
+			"user-placeholder-view-test",
+			"CREATE OR REPLACE VIEW mysql.user AS SELECT NULL AS Host, NULL AS User",
+			"mysql.user view is invalid",
+		),
+	)
 })
 
 var _ = Describe("User on a external MariaDB", func() {

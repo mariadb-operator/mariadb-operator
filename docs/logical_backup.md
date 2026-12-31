@@ -763,3 +763,64 @@ The installation provisions the buckets and the `mariadb-operator` user used by 
 Please make sure you understand the [Galera backup limitations](#galera-backup-limitations).
 
 After doing so, ensure that your backup does not contain a `DROP TABLE mysql.global_priv;` statement, as it will make your liveness and readiness probes to fail after the backup restoration.
+
+#### Invalid `mysql.user` view after restoring a backup in Galera
+
+Please make sure you understand the [Galera backup limitations](#galera-backup-limitations).
+
+In certain circumstances, such as an incomplete restoration, restoring a backup that contains the `mysql` database might leave the `mysql.user` view invalid. If this happens, the operator does not modify the existing users, and the `User` resources report an error until the view is recovered. You can check it by running:
+
+```bash
+kubectl get users.k8s.mariadb.com -o custom-columns='NAME:.metadata.name,MESSAGE:.status.conditions[?(@.type=="Ready")].message'
+```
+
+Any of the following errors indicates that the view is invalid:
+
+- The restoration did not complete, and the view is a placeholder that only returns `NULL` values:
+
+```
+mysql.user view is invalid: it does not contain any user
+```
+
+- The `mariadb.sys@localhost` user, which the view depends on, is missing:
+
+```
+Error 1446 (HY000): The user specified as a definer ('mariadb.sys'@'localhost') does not exist
+```
+
+In both cases, follow these steps to recover:
+
+1. Stop the operator by scaling its `Deployment` to 0 replicas:
+
+```bash
+kubectl scale deployment mariadb-operator --replicas=0
+```
+
+2. Drop the `mysql.user` view in one of the `Pods`. Galera drops it in the rest of the `Pods`, and `sql_log_bin=0` prevents it from being replicated to other clusters:
+
+```bash
+kubectl exec mariadb-galera-0 -c mariadb -- bash -c \
+  'mariadb -u root -p"${MARIADB_ROOT_PASSWORD}" -e "SET SESSION sql_log_bin=0; DROP VIEW mysql.user;"'
+```
+
+3. Run `mariadb-upgrade` in **every** `Pod` to create the `mariadb.sys` user and the `mysql.user` view again. It is not replicated by Galera, so it only repairs the `Pod` where it runs:
+
+```bash
+for pod in mariadb-galera-0 mariadb-galera-1 mariadb-galera-2; do
+  kubectl exec "${pod}" -c mariadb -- bash -c 'mariadb-upgrade -u root -p"${MARIADB_ROOT_PASSWORD}" --force'
+done
+```
+
+4. Verify in every `Pod` that the view returns your users and that the `mariadb.sys` user has grants:
+
+```sql
+SELECT User, Host FROM mysql.user;
+SHOW GRANTS FOR 'mariadb.sys'@'localhost';
+```
+
+5. Start the operator again and check that the `User` and `Grant` resources are ready:
+
+```bash
+kubectl scale deployment mariadb-operator --replicas=1
+kubectl get users.k8s.mariadb.com,grants.k8s.mariadb.com
+```
