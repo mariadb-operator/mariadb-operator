@@ -807,6 +807,7 @@ _Appears in:_
 | `clientCertIssuerRef` _[IssuerReference](#issuerreference)_ | ClientCertIssuerRef is a reference to a cert-manager issuer object used to issue the client certificate. cert-manager must be installed previously in the cluster.<br />It is mutually exclusive with clientCertSecretRef.<br />By default, the Secret field 'ca.crt' provisioned by cert-manager will be added to the trust chain. A custom trust bundle may be specified via clientCASecretRef. |  | Optional: \{\} <br /> |
 | `galeraSSTEnabled` _boolean_ | GaleraSSTEnabled determines whether Galera SST connections should use TLS.<br />It disabled by default. |  | Optional: \{\} <br /> |
 | `serverCertAdditionalNames` _string array_ | ServerCertAdditionalNames is a list of additional certificate common names |  | Optional: \{\} <br /> |
+| `certLifetime` _[Duration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#duration-v1-meta)_ | CertLifetime is the lifetime of the server and client certificates issued by the operator or cert-manager.<br />It must be between 1h and 3 years. Certificates are marked for renewal after 66% of their lifetime has passed.<br />It defaults to 90 days. It has no effect in ExternalMariaDB, as certificates are not issued for it. |  | Optional: \{\} <br /> |
 | `mutual` _boolean_ | Mutual specifies whether TLS must be mutual between server and client for external connections.<br />When set to false, the client certificate will not be sent during the TLS handshake.<br />It is enabled by default. |  | Optional: \{\} <br /> |
 
 
@@ -3368,6 +3369,7 @@ _Appears in:_
 | `clientCertIssuerRef` _[IssuerReference](#issuerreference)_ | ClientCertIssuerRef is a reference to a cert-manager issuer object used to issue the client certificate. cert-manager must be installed previously in the cluster.<br />It is mutually exclusive with clientCertSecretRef.<br />By default, the Secret field 'ca.crt' provisioned by cert-manager will be added to the trust chain. A custom trust bundle may be specified via clientCASecretRef. |  | Optional: \{\} <br /> |
 | `galeraSSTEnabled` _boolean_ | GaleraSSTEnabled determines whether Galera SST connections should use TLS.<br />It disabled by default. |  | Optional: \{\} <br /> |
 | `serverCertAdditionalNames` _string array_ | ServerCertAdditionalNames is a list of additional certificate common names |  | Optional: \{\} <br /> |
+| `certLifetime` _[Duration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#duration-v1-meta)_ | CertLifetime is the lifetime of the server and client certificates issued by the operator or cert-manager.<br />It must be between 1h and 3 years. Certificates are marked for renewal after 66% of their lifetime has passed.<br />It defaults to 90 days. It has no effect in ExternalMariaDB, as certificates are not issued for it. |  | Optional: \{\} <br /> |
 
 
 #### TLSConfig

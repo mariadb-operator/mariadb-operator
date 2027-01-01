@@ -514,7 +514,22 @@ You may choose any of the available [update strategies](./updates.md) to control
 
 ## Certificate renewal
 
-Depending on the setup, certificates can be managed and renewed by mariadb-operator or cert-manager. In either case, certificates have a lifetime of 90 days and marked for renewal after 66% of its lifetime has passed i.e. ~60 days.
+Depending on the setup, certificates can be managed and renewed by mariadb-operator or cert-manager. In either case, certificates have a lifetime of 90 days by default and marked for renewal after 66% of its lifetime has passed i.e. ~60 days.
+
+The lifetime of the `MariaDB` server and client certificates can be customized with `spec.tls.certLifetime`, which must be between 1 hour and 3 years:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb
+spec:
+  tls:
+    enabled: true
+    certLifetime: 720h # 30 days
+```
+
+This setting does not apply to certificates provided via `serverCertSecretRef` or `clientCertSecretRef`, nor to CAs.
 
 When the [certificates are issued by the mariadb-operator](#issue-certificates-with-mariadb-operator), the operator is able to pause a leaf certificate renewal if the CA is being updated at that same moment. This approach ensures a smooth update by avoiding the simultaneous rollout of the new CA and its associated certificates. Rolling them out together could be problematic, as all Pods need to trust the new CA before its issued certificates can be utilized.
 

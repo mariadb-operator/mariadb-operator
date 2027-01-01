@@ -588,6 +588,54 @@ var _ = Describe("v1alpha1.MariaDB webhook", func() {
 				false,
 			),
 			Entry(
+				"Valid TLS cert lifetime",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						RootPasswordSecretKeyRef: v1alpha1.GeneratedSecretKeyRef{
+							SecretKeySelector: v1alpha1.SecretKeySelector{
+								LocalObjectReference: v1alpha1.LocalObjectReference{
+									Name: "secret",
+								},
+								Key: "root-password",
+							},
+						},
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+						},
+						TLS: &v1alpha1.TLS{
+							Enabled:      true,
+							CertLifetime: &metav1.Duration{Duration: 24 * time.Hour},
+						},
+					},
+				},
+				false,
+			),
+			Entry(
+				"Invalid TLS cert lifetime",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						RootPasswordSecretKeyRef: v1alpha1.GeneratedSecretKeyRef{
+							SecretKeySelector: v1alpha1.SecretKeySelector{
+								LocalObjectReference: v1alpha1.LocalObjectReference{
+									Name: "secret",
+								},
+								Key: "root-password",
+							},
+						},
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+						},
+						TLS: &v1alpha1.TLS{
+							Enabled:      true,
+							CertLifetime: &metav1.Duration{Duration: time.Minute},
+						},
+					},
+				},
+				true,
+			),
+			Entry(
 				"Valid multi-cluster disabled",
 				&v1alpha1.MariaDB{
 					ObjectMeta: meta,

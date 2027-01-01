@@ -1782,6 +1782,12 @@ spec:
               tls:
                 description: TLS defines the PKI to be used with the external MariaDB.
                 properties:
+                  certLifetime:
+                    description: |-
+                      CertLifetime is the lifetime of the server and client certificates issued by the operator or cert-manager.
+                      It must be between 1h and 3 years. Certificates are marked for renewal after 66% of their lifetime has passed.
+                      It defaults to 90 days. It has no effect in ExternalMariaDB, as certificates are not issued for it.
+                    type: string
                   clientCASecretRef:
                     description: |-
                       ClientCASecretRef is a reference to a Secret containing the client certificate authority keypair. It is used to establish trust and issue client certificates.
@@ -8289,6 +8295,12 @@ spec:
               tls:
                 description: TLS defines the PKI to be used with MariaDB.
                 properties:
+                  certLifetime:
+                    description: |-
+                      CertLifetime is the lifetime of the server and client certificates issued by the operator or cert-manager.
+                      It must be between 1h and 3 years. Certificates are marked for renewal after 66% of their lifetime has passed.
+                      It defaults to 90 days. It has no effect in ExternalMariaDB, as certificates are not issued for it.
+                    type: string
                   clientCASecretRef:
                     description: |-
                       ClientCASecretRef is a reference to a Secret containing the client certificate authority keypair. It is used to establish trust and issue client certificates.
