@@ -57,6 +57,7 @@ func (b *Builder) BuildBackupJob(key types.NamespacedName, backup *mariadbv1alph
 		metadata.NewMetadataBuilder(key).
 			WithMetadata(backup.Spec.InheritMetadata).
 			WithMetadata(backup.Spec.PodMetadata).
+			WithManagedByLabel().
 			Build()
 
 	cmdOpts := []command.BackupOpt{
@@ -174,6 +175,7 @@ func (b *Builder) BuildPhysicalBackupJob(key types.NamespacedName, backup *maria
 		metadata.NewMetadataBuilder(key).
 			WithMetadata(backup.Spec.InheritMetadata).
 			WithMetadata(backup.Spec.PodMetadata).
+			WithManagedByLabel().
 			Build()
 
 	cmdOpts := []command.BackupOpt{
@@ -367,6 +369,7 @@ func (b *Builder) BuildRestoreJob(key types.NamespacedName, restore *mariadbv1al
 		metadata.NewMetadataBuilder(key).
 			WithMetadata(restore.Spec.InheritMetadata).
 			WithMetadata(restore.Spec.PodMetadata).
+			WithManagedByLabel().
 			Build()
 
 	cmdOpts := []command.BackupOpt{
@@ -561,7 +564,7 @@ func (b *Builder) BuildPhysicalBackupRestoreJob(key types.NamespacedName, mariad
 		// - The PVC is provisioned on the same node where MariaDB will run.
 		podMetaBuilder = podMetaBuilder.WithLabels(selectorLabels)
 	}
-	podMeta := podMetaBuilder.Build()
+	podMeta := podMetaBuilder.WithManagedByLabel().Build()
 	restoreJob := ptr.Deref(opts.RestoreJob, mariadbv1alpha1.Job{})
 
 	cmdOpts := []command.BackupOpt{
@@ -698,6 +701,7 @@ func (b *Builder) BuildPITRJob(key types.NamespacedName, pitr *mariadbv1alpha1.P
 		metadata.NewMetadataBuilder(key).
 			WithMetadata(mariadb.Spec.InheritMetadata).
 			WithMetadata(mariadb.Spec.PodMetadata).
+			WithManagedByLabel().
 			Build()
 
 	cmdOpts := []command.BackupOpt{
@@ -992,6 +996,7 @@ func (b *Builder) BuildSqlJob(key types.NamespacedName, sqlJob *mariadbv1alpha1.
 		metadata.NewMetadataBuilder(key).
 			WithMetadata(sqlJob.Spec.InheritMetadata).
 			WithMetadata(sqlJob.Spec.PodMetadata).
+			WithManagedByLabel().
 			Build()
 
 	sqlOpts := []command.SqlOpt{

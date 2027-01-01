@@ -47,6 +47,7 @@ func (b *Builder) BuildExporterDeployment(mariadb *mariadbv1alpha1.MariaDB,
 			WithMetadata(exporter.PodMetadata).
 			WithAnnotations(podAnnotations).
 			WithLabels(selectorLabels).
+			WithManagedByLabel().
 			Build()
 
 	volumes, volumeMounts := b.mariadbExporterVolumes(mariadb)
@@ -102,6 +103,7 @@ func (b *Builder) BuildMaxScaleExporterDeployment(mxs *mariadbv1alpha1.MaxScale,
 			WithMetadata(exporter.PodMetadata).
 			WithAnnotations(podAnnotations).
 			WithLabels(selectorLabels).
+			WithManagedByLabel().
 			Build()
 
 	volumes, volumeMounts := b.maxscaleExporterVolumes(mxs)

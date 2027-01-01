@@ -223,7 +223,7 @@ func (b *Builder) mariadbPodTemplate(mariadb *mariadbv1alpha1.MariaDB, opts ...m
 	if mariadbOpts.includeHAAnnotations {
 		objMetaBuilder = objMetaBuilder.WithAnnotations(mariadbHAAnnotations(mariadb))
 	}
-	objMeta := objMetaBuilder.Build()
+	objMeta := objMetaBuilder.WithManagedByLabel().Build()
 
 	initContainers, err := b.mariadbInitContainers(mariadb, opts...)
 	if err != nil {
@@ -276,6 +276,7 @@ func (b *Builder) maxscalePodTemplate(mxs *mariadbv1alpha1.MaxScale, annotations
 			WithMetadata(mxs.Spec.PodMetadata).
 			WithAnnotations(annotations).
 			WithLabels(selectorLabels).
+			WithManagedByLabel().
 			Build()
 
 	user, group := maxscaleUserGroup(mxs.Spec.Image)

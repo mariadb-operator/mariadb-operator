@@ -447,7 +447,7 @@ func TestBackupJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building Backup Job: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -788,7 +788,7 @@ func TestPhysicalBackupJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building PhysicalBackup Job: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -1476,7 +1476,7 @@ func TestRestoreJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building Restore Job: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -1747,7 +1747,7 @@ func TestPhysicalBackupRestoreJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building PhysicalBackupRestoreJob: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -2130,7 +2130,7 @@ func TestGaleraInitJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building init Job: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -2631,7 +2631,7 @@ func TestGaleraRecoveryJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building Galera recovery Job: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -3467,7 +3467,7 @@ func TestSqlJobMeta(t *testing.T) {
 				t.Fatalf("unexpected error building SqlJob Job: %v", err)
 			}
 			assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
-			assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+			assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 		})
 	}
 }
@@ -3688,7 +3688,7 @@ func TestBuildPITRJob(t *testing.T) {
 				assertObjectMeta(t, &job.ObjectMeta, tt.wantJobMeta.Labels, tt.wantJobMeta.Annotations)
 			}
 			if tt.wantPodMeta != nil {
-				assertObjectMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
+				assertPodMeta(t, &job.Spec.Template.ObjectMeta, tt.wantPodMeta.Labels, tt.wantPodMeta.Annotations)
 			}
 			if tt.wantAffinity {
 				assert.NotNil(t, job.Spec.Template.Spec.Affinity)
