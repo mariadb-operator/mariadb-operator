@@ -3,8 +3,8 @@ package controller
 import (
 	"testing"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -95,5 +95,54 @@ func TestReconcileRestore(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A Restore whose Complete condition is False with reason JobFailed is not a
+// failed restore: IsFailed must require Status=True, otherwise reconcileRestore
+// would report JobFailed and requeue forever.
+func TestReconcileRestore_FalseJobFailedCondition(t *testing.T) {
+	scheme := runtime.NewScheme()
+	utilruntime.Must(mariadbv1alpha1.AddToScheme(scheme))
+
+	mdb := &mariadbv1alpha1.MariaDB{
+		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "test"},
+		Spec: mariadbv1alpha1.MariaDBSpec{
+			BootstrapFrom: &mariadbv1alpha1.BootstrapFrom{BackupContentType: mariadbv1alpha1.BackupContentTypeLogical},
+		},
+	}
+	condition.SetRestoringBackup(&mdb.Status)
+	key := mdb.RestoreKey()
+	restore := &mariadbv1alpha1.Restore{
+		ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
+		Status: mariadbv1alpha1.RestoreStatus{
+			Conditions: []metav1.Condition{{
+				Type:   mariadbv1alpha1.ConditionTypeComplete,
+				Status: metav1.ConditionFalse,
+				Reason: mariadbv1alpha1.ConditionReasonJobFailed,
+			}},
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(mdb, restore).WithStatusSubresource(mdb, restore).Build()
+	r := &MariaDBReconciler{Client: c}
+
+	result, err := r.reconcileRestore(testCtx, mdb)
+	if err != nil {
+		t.Fatalf("reconciling restore: %v", err)
+	}
+	if result.Requeue { //nolint:staticcheck // Requeue gives exponential backoff.
+		t.Errorf("expected no requeue for Complete=False with reason JobFailed, got %+v", result)
+	}
+	if err := c.Get(testCtx, client.ObjectKeyFromObject(mdb), mdb); err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range []string{mariadbv1alpha1.ConditionTypeBackupRestored, mariadbv1alpha1.ConditionTypeReady} {
+		got := meta.FindStatusCondition(mdb.Status.Conditions, typ)
+		if got == nil || got.Status != metav1.ConditionFalse || got.Reason != mariadbv1alpha1.ConditionReasonRestoreBackup {
+			t.Errorf("expected %s=False with reason %s, got %+v", typ, mariadbv1alpha1.ConditionReasonRestoreBackup, got)
+		}
+	}
+	if err := c.Get(testCtx, key, restore); err != nil {
+		t.Fatalf("expected Restore to be kept: %v", err)
 	}
 }
