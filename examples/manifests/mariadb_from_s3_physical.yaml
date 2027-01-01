@@ -34,7 +34,7 @@ spec:
       # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
       # sse:
       #   type: aws:kms
-      #   kmsKeyId: alias/mariadb-backups
+      #   kmsKeyId: rustfs-default-key
     backupContentType: Physical
     targetRecoveryTime: 2025-06-17T08:07:00Z
     stagingStorage:

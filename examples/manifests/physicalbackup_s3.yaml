@@ -33,7 +33,7 @@ spec:
       # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
       # sse:
       #   type: aws:kms
-      #   kmsKeyId: alias/mariadb-backups
+      #   kmsKeyId: rustfs-default-key
   # Define a PVC to use as staging area for keeping the backups while they are being processed.
   stagingStorage:
     persistentVolumeClaim:

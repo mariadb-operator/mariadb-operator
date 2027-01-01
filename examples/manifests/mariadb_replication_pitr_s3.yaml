@@ -75,7 +75,7 @@ spec:
       # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
       # sse:
       #   type: aws:kms
-      #   kmsKeyId: alias/mariadb-backups
+      #   kmsKeyId: rustfs-default-key
       accessKeyIdSecretKeyRef:
         name: rustfs
         key: access-key-id
@@ -120,7 +120,7 @@ spec:
       # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
       # sse:
       #   type: aws:kms
-      #   kmsKeyId: alias/mariadb-backups
+      #   kmsKeyId: rustfs-default-key
       accessKeyIdSecretKeyRef:
         name: rustfs
         key: access-key-id
