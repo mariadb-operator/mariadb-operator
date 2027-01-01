@@ -89,7 +89,12 @@ func (r *PhysicalBackupReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return ctrl.Result{}, fmt.Errorf("error getting MariaDB: %v", mariaDbErr)
 	}
 	if backup.Spec.MariaDBRef.WaitForIt && !mariadb.IsReady() {
-		if err := r.patchStatus(ctx, &backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
+		// Pause scheduling while continuing to observe Jobs that already exist.
+		if backup.Spec.Storage.VolumeSnapshot == nil {
+			if _, err := r.reconcileExistingJobStatus(ctx, &backup, logger.WithName("job")); err != nil {
+				return ctrl.Result{}, err
+			}
+		} else if err := r.patchStatus(ctx, &backup, func(status *mariadbv1alpha1.PhysicalBackupStatus) {
 			r.ConditionComplete.PatcherFailed("MariaDB not ready")(status)
 		}); err != nil {
 			return ctrl.Result{}, fmt.Errorf("error patching Backup: %v", err)
