@@ -357,6 +357,22 @@ Both this global configuration and the resources created by the operator using t
 
 Refer to the [MaxScale reference](https://mariadb.com/kb/en/mariadb-maxscale-2308-mariadb-maxscale-configuration-guide/) to provide global configuration.
 
+MaxScale also uses three [`emptyDir`](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir) volumes for its run, log and cache directories. By default, they have no size limit and use the default storage medium of the node. You can configure both by setting `spec.config.emptyDir`:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MaxScale
+metadata:
+  name: maxscale-galera
+spec:
+...
+  config:
+    emptyDir:
+      sizeLimit: 300Mi
+```
+
+The same configuration is used for each of the three volumes, so `sizeLimit: 300Mi` allows up to 900Mi in total. When any of them grows beyond `sizeLimit`, Kubernetes evicts the `Pod`. If you set `medium: Memory`, writes fail instead when a volume is full, and the contents of the volumes count against the memory limit of the container.
+
 ## Filter configuration
 
 You can declare various [filters](https://mariadb.com/docs/maxscale/reference/maxscale-filters) and then reference them by name in the service definition:

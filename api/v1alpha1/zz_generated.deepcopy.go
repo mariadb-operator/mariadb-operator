@@ -2685,6 +2685,11 @@ func (in *MaxScaleConfig) DeepCopyInto(out *MaxScaleConfig) {
 		}
 	}
 	in.VolumeClaimTemplate.DeepCopyInto(&out.VolumeClaimTemplate)
+	if in.EmptyDir != nil {
+		in, out := &in.EmptyDir, &out.EmptyDir
+		*out = new(EmptyDirVolumeSource)
+		(*in).DeepCopyInto(*out)
+	}
 	if in.Sync != nil {
 		in, out := &in.Sync, &out.Sync
 		*out = new(MaxScaleConfigSync)
@@ -5283,6 +5288,11 @@ func (in *Storage) DeepCopyInto(out *Storage) {
 		in, out := &in.Ephemeral, &out.Ephemeral
 		*out = new(bool)
 		**out = **in
+	}
+	if in.EmptyDir != nil {
+		in, out := &in.EmptyDir, &out.EmptyDir
+		*out = new(EmptyDirVolumeSource)
+		(*in).DeepCopyInto(*out)
 	}
 	if in.Size != nil {
 		in, out := &in.Size, &out.Size

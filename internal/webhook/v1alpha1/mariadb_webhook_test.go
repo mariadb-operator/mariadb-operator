@@ -477,6 +477,37 @@ var _ = Describe("v1alpha1.MariaDB webhook", func() {
 				true,
 			),
 			Entry(
+				"Invalid emptyDir without ephemeral storage",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						Storage: v1alpha1.Storage{
+							Size: ptr.To(resource.MustParse("100Mi")),
+							EmptyDir: &v1alpha1.EmptyDirVolumeSource{
+								SizeLimit: ptr.To(resource.MustParse("300Mi")),
+							},
+						},
+					},
+				},
+				true,
+			),
+			Entry(
+				"Valid emptyDir with ephemeral storage",
+				&v1alpha1.MariaDB{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MariaDBSpec{
+						Storage: v1alpha1.Storage{
+							Ephemeral: ptr.To(true),
+							EmptyDir: &v1alpha1.EmptyDirVolumeSource{
+								Medium:    corev1.StorageMediumMemory,
+								SizeLimit: ptr.To(resource.MustParse("300Mi")),
+							},
+						},
+					},
+				},
+				false,
+			),
+			Entry(
 				"Invalid rootPasswordSecretKeyRef and rootEmptyPassword",
 				&v1alpha1.MariaDB{
 					ObjectMeta: meta,

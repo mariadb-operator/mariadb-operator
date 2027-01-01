@@ -414,7 +414,7 @@ func mariadbVolumes(mariadb *mariadbv1alpha1.MariaDB, opts ...mariadbPodOpt) ([]
 		volumes = append(volumes, corev1.Volume{
 			Name: StorageVolume,
 			VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{},
+				EmptyDir: emptyDirVolumeSource(mariadb.Spec.Storage.EmptyDir),
 			},
 		})
 	}
@@ -425,6 +425,10 @@ func mariadbVolumes(mariadb *mariadbv1alpha1.MariaDB, opts ...mariadbPodOpt) ([]
 		volumes = append(volumes, mariadbOpts.extraVolumes...)
 	}
 	return volumes, nil
+}
+
+func emptyDirVolumeSource(emptyDir *mariadbv1alpha1.EmptyDirVolumeSource) *corev1.EmptyDirVolumeSource {
+	return ptr.To(ptr.Deref(emptyDir, mariadbv1alpha1.EmptyDirVolumeSource{}).ToKubernetesType())
 }
 
 func mariadbConfigVolume(mariadb *mariadbv1alpha1.MariaDB) corev1.Volume {
@@ -567,19 +571,19 @@ func maxscaleVolumes(maxscale *mariadbv1alpha1.MaxScale) []corev1.Volume {
 		{
 			Name: RunVolume,
 			VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{},
+				EmptyDir: emptyDirVolumeSource(maxscale.Spec.Config.EmptyDir),
 			},
 		},
 		{
 			Name: LogVolume,
 			VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{},
+				EmptyDir: emptyDirVolumeSource(maxscale.Spec.Config.EmptyDir),
 			},
 		},
 		{
 			Name: CacheVolume,
 			VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{},
+				EmptyDir: emptyDirVolumeSource(maxscale.Spec.Config.EmptyDir),
 			},
 		},
 	}

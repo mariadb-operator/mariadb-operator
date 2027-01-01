@@ -1584,6 +1584,164 @@ func TestMaxscalePodBuilderVolumes(t *testing.T) {
 	}
 }
 
+func TestMariadbPodBuilderStorageEmptyDir(t *testing.T) {
+	d, err := discovery.NewFakeDiscovery()
+	if err != nil {
+		t.Fatalf("unexpected error getting discovery: %v", err)
+	}
+	builder := newTestBuilder(d)
+
+	tests := []struct {
+		name         string
+		storage      mariadbv1alpha1.Storage
+		wantEmptyDir *corev1.EmptyDirVolumeSource
+	}{
+		{
+			name: "ephemeral disabled",
+			storage: mariadbv1alpha1.Storage{
+				Size: ptr.To(resource.MustParse("300Mi")),
+			},
+			wantEmptyDir: nil,
+		},
+		{
+			name: "ephemeral without emptyDir",
+			storage: mariadbv1alpha1.Storage{
+				Ephemeral: ptr.To(true),
+			},
+			wantEmptyDir: &corev1.EmptyDirVolumeSource{},
+		},
+		{
+			name: "ephemeral with sizeLimit",
+			storage: mariadbv1alpha1.Storage{
+				Ephemeral: ptr.To(true),
+				EmptyDir: &mariadbv1alpha1.EmptyDirVolumeSource{
+					SizeLimit: ptr.To(resource.MustParse("300Mi")),
+				},
+			},
+			wantEmptyDir: &corev1.EmptyDirVolumeSource{
+				SizeLimit: ptr.To(resource.MustParse("300Mi")),
+			},
+		},
+		{
+			name: "ephemeral with medium and sizeLimit",
+			storage: mariadbv1alpha1.Storage{
+				Ephemeral: ptr.To(true),
+				EmptyDir: &mariadbv1alpha1.EmptyDirVolumeSource{
+					Medium:    corev1.StorageMediumMemory,
+					SizeLimit: ptr.To(resource.MustParse("300Mi")),
+				},
+			},
+			wantEmptyDir: &corev1.EmptyDirVolumeSource{
+				Medium:    corev1.StorageMediumMemory,
+				SizeLimit: ptr.To(resource.MustParse("300Mi")),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mariadb := &mariadbv1alpha1.MariaDB{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-mariadb-builder",
+				},
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Storage: tt.storage,
+				},
+			}
+
+			podTpl, err := builder.mariadbPodTemplate(mariadb)
+			if err != nil {
+				t.Fatalf("unexpected error building MariaDB Pod template: %v", err)
+			}
+
+			var gotEmptyDir *corev1.EmptyDirVolumeSource
+			for _, v := range podTpl.Spec.Volumes {
+				if v.Name == StorageVolume {
+					gotEmptyDir = v.EmptyDir
+				}
+			}
+			if diff := cmp.Diff(tt.wantEmptyDir, gotEmptyDir); diff != "" {
+				t.Errorf("unexpected storage emptyDir (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestMaxscalePodBuilderEmptyDir(t *testing.T) {
+	d, err := discovery.NewFakeDiscovery()
+	if err != nil {
+		t.Fatalf("unexpected error getting discovery: %v", err)
+	}
+	builder := newTestBuilder(d)
+
+	tests := []struct {
+		name         string
+		emptyDir     *mariadbv1alpha1.EmptyDirVolumeSource
+		wantEmptyDir *corev1.EmptyDirVolumeSource
+	}{
+		{
+			name:         "no emptyDir",
+			emptyDir:     nil,
+			wantEmptyDir: &corev1.EmptyDirVolumeSource{},
+		},
+		{
+			name: "sizeLimit",
+			emptyDir: &mariadbv1alpha1.EmptyDirVolumeSource{
+				SizeLimit: ptr.To(resource.MustParse("300Mi")),
+			},
+			wantEmptyDir: &corev1.EmptyDirVolumeSource{
+				SizeLimit: ptr.To(resource.MustParse("300Mi")),
+			},
+		},
+		{
+			name: "medium and sizeLimit",
+			emptyDir: &mariadbv1alpha1.EmptyDirVolumeSource{
+				Medium:    corev1.StorageMediumMemory,
+				SizeLimit: ptr.To(resource.MustParse("300Mi")),
+			},
+			wantEmptyDir: &corev1.EmptyDirVolumeSource{
+				Medium:    corev1.StorageMediumMemory,
+				SizeLimit: ptr.To(resource.MustParse("300Mi")),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mxs := &mariadbv1alpha1.MaxScale{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-maxscale-builder",
+				},
+				Spec: mariadbv1alpha1.MaxScaleSpec{
+					Config: mariadbv1alpha1.MaxScaleConfig{
+						EmptyDir: tt.emptyDir,
+					},
+				},
+			}
+
+			podTpl, err := builder.maxscalePodTemplate(mxs, nil)
+			if err != nil {
+				t.Fatalf("unexpected error building MaxScale Pod template: %v", err)
+			}
+
+			gotEmptyDirs := make(map[string]*corev1.EmptyDirVolumeSource)
+			for _, v := range podTpl.Spec.Volumes {
+				if v.EmptyDir != nil {
+					gotEmptyDirs[v.Name] = v.EmptyDir
+				}
+			}
+			wantEmptyDirs := map[string]*corev1.EmptyDirVolumeSource{
+				RunVolume:   tt.wantEmptyDir,
+				LogVolume:   tt.wantEmptyDir,
+				CacheVolume: tt.wantEmptyDir,
+			}
+			if diff := cmp.Diff(wantEmptyDirs, gotEmptyDirs); diff != "" {
+				t.Errorf("unexpected emptyDir volumes (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestMariadbConfigVolume(t *testing.T) {
 	mariadb := &mariadbv1alpha1.MariaDB{
 		ObjectMeta: metav1.ObjectMeta{
