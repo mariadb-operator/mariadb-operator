@@ -22,7 +22,7 @@ spec:
                 if rc ready local; then break; fi
                 sleep 5
               done
-              for bucket in backups physicalbackups binlogs multi-cluster scaleout test-backup test-physicalbackup test-restore test-pitr test-mariadb test-mariadb-physical test-replication-restore-from-backup test-replication-scale-out test-replication-recovery test-mariadb-galera-physical test-multi-cluster test-semi-sync test-physicalbackup-sse; do
+              for bucket in backups physicalbackups binlogs multi-cluster scaleout test-backup test-physicalbackup test-restore test-pitr test-mariadb test-mariadb-physical test-replication-restore-from-backup test-replication-scale-out test-replication-recovery test-mariadb-galera-physical test-multi-cluster test-semi-sync test-physicalbackup-sse test-physicalbackup-ssekms; do
                 rc mb "local/$bucket" --ignore-existing
               done
               # Dedicated bucket for SSE-S3 (AES256) integration tests: encrypt
@@ -30,6 +30,13 @@ spec:
               # sent by the PhysicalBackup. Requires RUSTFS_SSE_S3_MASTER_KEY
               # on the RustFS server (see hack/config/rustfs.yaml).
               rc bucket encryption set local/test-physicalbackup-sse --mode sse-s3
+              # Dedicated bucket for SSE-KMS (aws:kms) integration tests: create
+              # the local KMS key (idempotent across re-provisioning) and encrypt
+              # new writes by default under it, in addition to the explicit
+              # `sse` request sent by the PhysicalBackup. Requires the local KMS
+              # backend on the RustFS server (see hack/config/rustfs.yaml).
+              rc admin kms key create local --name rustfs-default-key || true
+              rc bucket encryption set local/test-physicalbackup-ssekms --mode sse-kms --key-id rustfs-default-key
               rc admin user add local mariadb-operator --secret-from-env APP_SECRET_KEY || true
               rc admin policy attach local readwrite --user mariadb-operator
               rc admin user add local console --secret-from-env CONSOLE_SECRET_KEY || true

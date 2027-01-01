@@ -30,6 +30,11 @@ spec:
       #   customerKeySecretKeyRef:
       #     name: ssec-key
       #     key: customer-key
+      # Encrypt backups on the object storage server side using a managed key
+      # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
+      # sse:
+      #   type: aws:kms
+      #   kmsKeyId: alias/mariadb-backups
     backupContentType: Physical
     targetRecoveryTime: 2025-06-17T08:07:00Z
     stagingStorage:

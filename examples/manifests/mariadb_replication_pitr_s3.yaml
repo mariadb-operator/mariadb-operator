@@ -71,6 +71,11 @@ spec:
       #   customerKeySecretKeyRef:
       #     name: ssec-key
       #     key: customer-key
+      # Encrypt backups on the object storage server side using a managed key
+      # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
+      # sse:
+      #   type: aws:kms
+      #   kmsKeyId: alias/mariadb-backups
       accessKeyIdSecretKeyRef:
         name: rustfs
         key: access-key-id
@@ -111,6 +116,11 @@ spec:
       #   customerKeySecretKeyRef:
       #     name: ssec-key
       #     key: customer-key
+      # Encrypt backups on the object storage server side using a managed key
+      # (SSE-S3 `AES256` or SSE-KMS `aws:kms`; `sse` and `ssec` cannot be combined).
+      # sse:
+      #   type: aws:kms
+      #   kmsKeyId: alias/mariadb-backups
       accessKeyIdSecretKeyRef:
         name: rustfs
         key: access-key-id
