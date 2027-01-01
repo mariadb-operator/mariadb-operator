@@ -9,11 +9,12 @@ var (
 	KubernetesEndpointSliceManagedByValue = "mariadb-operator.k8s.mariadb.com"
 	KubernetesHostnameLabel               = "kubernetes.io/hostname"
 
-	ReplicationAnnotation = "k8s.mariadb.com/replication"
-	GtidAnnotation        = "k8s.mariadb.com/gtid"
-	LastGtidAnnotation    = "k8s.mariadb.com/last-gtid"
-	GaleraAnnotation      = "k8s.mariadb.com/galera"
-	MariadbAnnotation     = "k8s.mariadb.com/mariadb"
+	ReplicationAnnotation        = "k8s.mariadb.com/replication"
+	GtidAnnotation               = "k8s.mariadb.com/gtid"
+	LastGtidAnnotation           = "k8s.mariadb.com/last-gtid"
+	GaleraAnnotation             = "k8s.mariadb.com/galera"
+	MariadbAnnotation            = "k8s.mariadb.com/mariadb"
+	RecoveringReplicasAnnotation = "k8s.mariadb.com/recovering-replicas"
 
 	ConfigAnnotation       = "k8s.mariadb.com/config"
 	ConfigTLSAnnotation    = "k8s.mariadb.com/config-tls"
