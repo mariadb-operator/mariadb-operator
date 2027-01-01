@@ -153,6 +153,16 @@ ssl-ca={{ .SSLCA }}
 		return fmt.Errorf("error rendering exporter config: %v", err)
 	}
 
+	data := map[string][]byte{
+		secretKeyRef.Key: buf.Bytes(),
+	}
+	if mariadb.Spec.Metrics.Exporter.TLS != nil {
+		data[builder.ExporterWebConfigKey] = []byte(fmt.Sprintf(`tls_server_config:
+  cert_file: %s
+  key_file: %s
+`, builder.ExporterTLSCertPath, builder.ExporterTLSKeyPath))
+	}
+
 	secretReq := secret.SecretRequest{
 		Owner:    mariadb,
 		Metadata: []*mariadbv1alpha1.Metadata{mariadb.Spec.InheritMetadata},
@@ -160,9 +170,7 @@ ssl-ca={{ .SSLCA }}
 			Name:      secretKeyRef.Name,
 			Namespace: mariadb.Namespace,
 		},
-		Data: map[string][]byte{
-			secretKeyRef.Key: buf.Bytes(),
-		},
+		Data: data,
 	}
 	return r.SecretReconciler.Reconcile(ctx, &secretReq)
 }

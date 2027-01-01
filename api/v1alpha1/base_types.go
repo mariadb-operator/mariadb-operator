@@ -1001,6 +1001,25 @@ func (c CleanupPolicy) Validate() error {
 	}
 }
 
+// ExporterTLS defines the TLS configuration of the exporter HTTP endpoint.
+type ExporterTLS struct {
+	// ServerCertSecretRef is a reference to a TLS Secret containing the tls.crt and tls.key used to serve the exporter endpoint.
+	// It is typically issued by cert-manager. The files are reloaded by the exporter on every TLS handshake.
+	// +kubebuilder:validation:Required
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:io.kubernetes:Secret"}
+	ServerCertSecretRef LocalObjectReference `json:"serverCertSecretRef"`
+	// CASecretKeyRef is a reference to a Secret key containing the CA bundle used by the ServiceMonitor to verify the exporter certificate.
+	// If not provided, the CA bundle is not set in the ServiceMonitor and Prometheus uses its system roots.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:io.kubernetes:Secret"}
+	CASecretKeyRef *SecretKeySelector `json:"caSecretKeyRef,omitempty"`
+	// ServerName is the server name used by the ServiceMonitor to verify the exporter certificate.
+	// Prometheus scrapes the exporter Pod IPs, so this should match a name in the certificate.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec
+	ServerName string `json:"serverName,omitempty"`
+}
+
 // Exporter defines a metrics exporter container.
 type Exporter struct {
 	// Image name to be used as metrics exporter. The supported format is `<image>:<tag>`.
@@ -1025,6 +1044,10 @@ type Exporter struct {
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:number"}
 	Port int32 `json:"port,omitempty"`
+	// TLS enables TLS in the exporter HTTP endpoint. It is only supported in MariaDB.
+	// +optional
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	TLS *ExporterTLS `json:"tls,omitempty"`
 	// Resources describes the compute resource requirements.
 	// +optional
 	// +operator-sdk:csv:customresourcedefinitions:type=spec,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:resourceRequirements"}

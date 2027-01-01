@@ -731,6 +731,7 @@ _Appears in:_
 | `imagePullSecrets` _[LocalObjectReference](#localobjectreference) array_ | ImagePullSecrets is the list of pull Secrets to be used to pull the image. |  | Optional: \{\} <br /> |
 | `args` _string array_ | Args to be used in the Container. |  | Optional: \{\} <br /> |
 | `port` _integer_ | Port where the exporter will be listening for connections. |  | Optional: \{\} <br /> |
+| `tls` _[ExporterTLS](#exportertls)_ | TLS enables TLS in the exporter HTTP endpoint. It is only supported in MariaDB. |  | Optional: \{\} <br /> |
 | `resources` _[ResourceRequirements](#resourcerequirements)_ | Resources describes the compute resource requirements. |  | Optional: \{\} <br /> |
 | `podMetadata` _[Metadata](#metadata)_ | PodMetadata defines extra metadata for the Pod. |  | Optional: \{\} <br /> |
 | `securityContext` _[SecurityContext](#securitycontext)_ | SecurityContext holds container-level security attributes. |  | Optional: \{\} <br /> |
@@ -739,6 +740,24 @@ _Appears in:_
 | `nodeSelector` _object (keys:string, values:string)_ | NodeSelector to be used in the Pod. |  | Optional: \{\} <br /> |
 | `tolerations` _[Toleration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/#toleration-v1-core) array_ | Tolerations to be used in the Pod. |  | Optional: \{\} <br /> |
 | `priorityClassName` _string_ | PriorityClassName to be used in the Pod. |  | Optional: \{\} <br /> |
+
+
+#### ExporterTLS
+
+
+
+ExporterTLS defines the TLS configuration of the exporter HTTP endpoint.
+
+
+
+_Appears in:_
+- [Exporter](#exporter)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `serverCertSecretRef` _[LocalObjectReference](#localobjectreference)_ | ServerCertSecretRef is a reference to a TLS Secret containing the tls.crt and tls.key used to serve the exporter endpoint.<br />It is typically issued by cert-manager. The files are reloaded by the exporter on every TLS handshake. |  | Required: \{\} <br /> |
+| `caSecretKeyRef` _[SecretKeySelector](#secretkeyselector)_ | CASecretKeyRef is a reference to a Secret key containing the CA bundle used by the ServiceMonitor to verify the exporter certificate.<br />If not provided, the CA bundle is not set in the ServiceMonitor and Prometheus uses its system roots. |  | Optional: \{\} <br /> |
+| `serverName` _string_ | ServerName is the server name used by the ServiceMonitor to verify the exporter certificate.<br />Prometheus scrapes the exporter Pod IPs, so this should match a name in the certificate. |  | Optional: \{\} <br /> |
 
 
 #### ExternalMariaDB
@@ -1304,6 +1323,7 @@ _Appears in:_
 - [ConnectionSpec](#connectionspec)
 - [EnvFromSource](#envfromsource)
 - [Exporter](#exporter)
+- [ExporterTLS](#exportertls)
 - [ExternalMariaDBSpec](#externalmariadbspec)
 - [ExternalTLS](#externaltls)
 - [GeneratedSecretKeyRef](#generatedsecretkeyref)
@@ -2969,6 +2989,7 @@ _Appears in:_
 - [AzureBlob](#azureblob)
 - [ConnectionSpec](#connectionspec)
 - [EnvVarSource](#envvarsource)
+- [ExporterTLS](#exportertls)
 - [ExternalMariaDBSpec](#externalmariadbspec)
 - [GeneratedSecretKeyRef](#generatedsecretkeyref)
 - [MariaDBSpec](#mariadbspec)

@@ -336,6 +336,41 @@ var _ = Describe("MaxScale webhook", func() {
 				true,
 			),
 			Entry(
+				"Exporter TLS not supported",
+				&v1alpha1.MaxScale{
+					ObjectMeta: meta,
+					Spec: v1alpha1.MaxScaleSpec{
+						Servers: []v1alpha1.MaxScaleServer{
+							{
+								Name:    "mariadb-0",
+								Address: "mariadb-repl-0.mariadb-repl-internal.default.svc.cluster.local",
+							},
+						},
+						Services: []v1alpha1.MaxScaleService{
+							{
+								Name:   "rw-router",
+								Router: v1alpha1.ServiceRouterReadWriteSplit,
+								Listener: v1alpha1.MaxScaleListener{
+									Port: 3306,
+								},
+							},
+						},
+						Monitor: v1alpha1.MaxScaleMonitor{
+							Module: v1alpha1.MonitorModuleMariadb,
+						},
+						Metrics: &v1alpha1.MaxScaleMetrics{
+							Enabled: true,
+							Exporter: v1alpha1.Exporter{
+								TLS: &v1alpha1.ExporterTLS{
+									ServerCertSecretRef: v1alpha1.LocalObjectReference{Name: "exporter-cert"},
+								},
+							},
+						},
+					},
+				},
+				true,
+			),
+			Entry(
 				"Valid with MariaDB reference",
 				&v1alpha1.MaxScale{
 					ObjectMeta: meta,

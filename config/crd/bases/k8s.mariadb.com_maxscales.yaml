@@ -1580,6 +1580,41 @@ spec:
                             format: int64
                             type: integer
                         type: object
+                      tls:
+                        description: TLS enables TLS in the exporter HTTP endpoint.
+                          It is only supported in MariaDB.
+                        properties:
+                          caSecretKeyRef:
+                            description: |-
+                              CASecretKeyRef is a reference to a Secret key containing the CA bundle used by the ServiceMonitor to verify the exporter certificate.
+                              If not provided, the CA bundle is not set in the ServiceMonitor and Prometheus uses its system roots.
+                            properties:
+                              key:
+                                type: string
+                              name:
+                                default: ""
+                                type: string
+                            required:
+                            - key
+                            type: object
+                            x-kubernetes-map-type: atomic
+                          serverCertSecretRef:
+                            description: |-
+                              ServerCertSecretRef is a reference to a TLS Secret containing the tls.crt and tls.key used to serve the exporter endpoint.
+                              It is typically issued by cert-manager. The files are reloaded by the exporter on every TLS handshake.
+                            properties:
+                              name:
+                                default: ""
+                                type: string
+                            type: object
+                          serverName:
+                            description: |-
+                              ServerName is the server name used by the ServiceMonitor to verify the exporter certificate.
+                              Prometheus scrapes the exporter Pod IPs, so this should match a name in the certificate.
+                            type: string
+                        required:
+                        - serverCertSecretRef
+                        type: object
                       tolerations:
                         description: Tolerations to be used in the Pod.
                         items:

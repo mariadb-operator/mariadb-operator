@@ -2,6 +2,7 @@ package builder
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -922,4 +923,88 @@ func TestExporterArgs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExporterTLS(t *testing.T) {
+	builder := newDefaultTestBuilder(t)
+	objMeta := metav1.ObjectMeta{
+		Name:      "mariadb-metrics-tls",
+		Namespace: "test",
+	}
+	newMariaDB := func(tls *mariadbv1alpha1.ExporterTLS) *mariadbv1alpha1.MariaDB {
+		return &mariadbv1alpha1.MariaDB{
+			ObjectMeta: objMeta,
+			Spec: mariadbv1alpha1.MariaDBSpec{
+				Metrics: &mariadbv1alpha1.MariadbMetrics{
+					Enabled: true,
+					Exporter: mariadbv1alpha1.Exporter{
+						Port: 9104,
+						TLS:  tls,
+					},
+				},
+			},
+		}
+	}
+
+	t.Run("disabled", func(t *testing.T) {
+		deploy, err := builder.BuildExporterDeployment(newMariaDB(nil), nil)
+		if err != nil {
+			t.Fatalf("unexpected error building exporter Deployment: %v", err)
+		}
+		container := deploy.Spec.Template.Spec.Containers[0]
+		for _, arg := range container.Args {
+			if arg == "--web.config.file="+exporterConfigFile(ExporterWebConfigKey) {
+				t.Errorf("unexpected web config arg: %v", container.Args)
+			}
+		}
+		if got := container.LivenessProbe.HTTPGet.Scheme; got != "" {
+			t.Errorf("expected default probe scheme, got %q", got)
+		}
+		for _, v := range deploy.Spec.Template.Spec.Volumes {
+			if v.Name == exporterTLSVolume {
+				t.Errorf("unexpected TLS volume: %v", v)
+			}
+		}
+	})
+
+	t.Run("enabled", func(t *testing.T) {
+		mariadb := newMariaDB(&mariadbv1alpha1.ExporterTLS{
+			ServerCertSecretRef: mariadbv1alpha1.LocalObjectReference{Name: "exporter-cert"},
+		})
+		deploy, err := builder.BuildExporterDeployment(mariadb, nil)
+		if err != nil {
+			t.Fatalf("unexpected error building exporter Deployment: %v", err)
+		}
+		podSpec := deploy.Spec.Template.Spec
+		container := podSpec.Containers[0]
+
+		wantArg := "--web.config.file=" + exporterConfigFile(ExporterWebConfigKey)
+		if !slices.Contains(container.Args, wantArg) {
+			t.Errorf("expected arg %q in %v", wantArg, container.Args)
+		}
+		for name, probe := range map[string]*corev1.Probe{"liveness": container.LivenessProbe, "readiness": container.ReadinessProbe} {
+			if got := probe.HTTPGet.Scheme; got != corev1.URISchemeHTTPS {
+				t.Errorf("expected %s probe scheme %q, got %q", name, corev1.URISchemeHTTPS, got)
+			}
+		}
+
+		var volume *corev1.Volume
+		for i := range podSpec.Volumes {
+			if podSpec.Volumes[i].Name == exporterTLSVolume {
+				volume = &podSpec.Volumes[i]
+			}
+		}
+		if volume == nil || volume.Secret == nil || volume.Secret.SecretName != "exporter-cert" {
+			t.Fatalf("expected TLS volume backed by Secret 'exporter-cert', got %v", volume)
+		}
+		var mounted bool
+		for _, vm := range container.VolumeMounts {
+			if vm.Name == exporterTLSVolume && vm.MountPath == exporterTLSMountPath && vm.ReadOnly {
+				mounted = true
+			}
+		}
+		if !mounted {
+			t.Errorf("expected read-only TLS volume mount, got %v", container.VolumeMounts)
+		}
+	})
 }

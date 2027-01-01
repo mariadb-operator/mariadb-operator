@@ -37,6 +37,7 @@ func (b *Builder) BuildServiceMonitor(mariadb *mariadbv1alpha1.MariaDB) (*monito
 		mariadb.Status.CurrentPrimaryPodIndex,
 		withEndpointInterval(metrics.ServiceMonitor.Interval),
 		withEndpointScrapeTimeout(metrics.ServiceMonitor.ScrapeTimeout),
+		withEndpointTLS(metrics.Exporter.TLS),
 	)
 
 	serviceMonitor := &monitoringv1.ServiceMonitor{
@@ -111,6 +112,25 @@ type endpointOpt func(e *monitoringv1.Endpoint)
 func withEndpointInterval(interval string) endpointOpt {
 	return func(e *monitoringv1.Endpoint) {
 		e.Interval = monitoringv1.Duration(interval)
+	}
+}
+
+func withEndpointTLS(tls *mariadbv1alpha1.ExporterTLS) endpointOpt {
+	return func(e *monitoringv1.Endpoint) {
+		if tls == nil {
+			return
+		}
+		e.Scheme = ptr.To(monitoringv1.SchemeHTTPS)
+		tlsConfig := &monitoringv1.TLSConfig{}
+		if tls.CASecretKeyRef != nil {
+			tlsConfig.CA = monitoringv1.SecretOrConfigMap{
+				Secret: ptr.To(tls.CASecretKeyRef.ToKubernetesType()),
+			}
+		}
+		if tls.ServerName != "" {
+			tlsConfig.ServerName = ptr.To(tls.ServerName)
+		}
+		e.TLSConfig = tlsConfig
 	}
 }
 

@@ -1,0 +1,31 @@
+# Serve the exporter endpoint over TLS using a certificate issued by cert-manager.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mariadb-metrics-tls
+spec:
+  secretName: mariadb-metrics-tls
+  dnsNames:
+    - mariadb-metrics.default.svc
+  issuerRef:
+    name: selfsigned-issuer
+    kind: Issuer
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb
+spec:
+  storage:
+    size: 1Gi
+
+  metrics:
+    enabled: true
+    exporter:
+      tls:
+        serverCertSecretRef:
+          name: mariadb-metrics-tls
+        caSecretKeyRef:
+          name: mariadb-metrics-tls
+          key: ca.crt
+        serverName: mariadb-metrics.default.svc

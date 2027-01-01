@@ -42,6 +42,7 @@ func (v *MaxScaleCustomValidator) ValidateCreate(ctx context.Context, maxscale *
 		validateServices,
 		validateMaxScalePodDisruptionBudget,
 		validateMaxScaleTLS,
+		validateMaxScaleExporterTLS,
 	}
 	for _, fn := range validateFns {
 		if err := fn(maxscale); err != nil {
@@ -69,6 +70,7 @@ func (v *MaxScaleCustomValidator) ValidateUpdate(ctx context.Context,
 		validateServices,
 		validateMaxScalePodDisruptionBudget,
 		validateMaxScaleTLS,
+		validateMaxScaleExporterTLS,
 	}
 	for _, fn := range validateFns {
 		if err := fn(maxscale); err != nil {
@@ -228,6 +230,17 @@ func validateMaxScalePodDisruptionBudget(maxscale *mariadbv1alpha1.MaxScale) err
 		)
 	}
 	return nil
+}
+
+func validateMaxScaleExporterTLS(maxscale *mariadbv1alpha1.MaxScale) error {
+	if ptr.Deref(maxscale.Spec.Metrics, mariadbv1alpha1.MaxScaleMetrics{}).Exporter.TLS == nil {
+		return nil
+	}
+	return field.Invalid(
+		field.NewPath("spec").Child("metrics").Child("exporter").Child("tls"),
+		maxscale.Spec.Metrics.Exporter.TLS,
+		"TLS in the exporter endpoint is not supported in MaxScale",
+	)
 }
 
 func validateMaxScaleTLS(maxscale *mariadbv1alpha1.MaxScale) error {
