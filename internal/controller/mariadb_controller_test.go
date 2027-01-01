@@ -807,6 +807,33 @@ var _ = Describe("MariaDB", Label("basic"), func() {
 			},
 		),
 		Entry(
+			"Bootstrap from PhysicalBackup with SSE-KMS storage",
+			applyDecoratorChain(
+				buildPhysicalBackupWithS3Storage(
+					testMdbkey,
+					"test-physicalbackup-ssekms",
+					"",
+				),
+				decoratePhysicalBackupWithSSEKMS,
+			)(
+				types.NamespacedName{
+					Name:      "test-physicalbackup-ssekms",
+					Namespace: testNamespace,
+				},
+			),
+			mariadbv1alpha1.BootstrapFrom{
+				BackupRef: &mariadbv1alpha1.TypedLocalObjectReference{
+					Name: "test-physicalbackup-ssekms",
+					Kind: mariadbv1alpha1.PhysicalBackupKind,
+				},
+				TargetRecoveryTime: testTargetRecoveryTime,
+			},
+			types.NamespacedName{
+				Name:      "test-mariadb-from-physicalbackup-ssekms",
+				Namespace: testNamespace,
+			},
+		),
+		Entry(
 			"Bootstrap from PhysicalBackup using VolumeSnapshot",
 			buildPhysicalBackupWithVolumeSnapshotStorage(testMdbkey)(
 				types.NamespacedName{

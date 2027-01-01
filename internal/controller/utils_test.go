@@ -1119,6 +1119,16 @@ func decoratePhysicalBackupWithSSE(backup *mariadbv1alpha1.PhysicalBackup) *mari
 	return backup
 }
 
+func decoratePhysicalBackupWithSSEKMS(backup *mariadbv1alpha1.PhysicalBackup) *mariadbv1alpha1.PhysicalBackup {
+	if backup.Spec.Storage.S3 != nil {
+		backup.Spec.Storage.S3.SSE = &mariadbv1alpha1.SSEConfig{
+			Type:     mariadbv1alpha1.SSETypeKMS,
+			KMSKeyID: "rustfs-default-key",
+		}
+	}
+	return backup
+}
+
 func decoratePhysicalBackupWithStagingStorage(backup *mariadbv1alpha1.PhysicalBackup) *mariadbv1alpha1.PhysicalBackup {
 	backup.Spec.StagingStorage = &mariadbv1alpha1.StagingStorage{
 		PersistentVolumeClaim: &mariadbv1alpha1.PersistentVolumeClaimSpec{
