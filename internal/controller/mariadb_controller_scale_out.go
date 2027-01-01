@@ -327,5 +327,18 @@ func (r *MariaDBReconciler) cleanupPhysicalBackup(ctx context.Context, key types
 			return fmt.Errorf("error deleting PhysicalBackup storage PVC: %v", err)
 		}
 	}
+	// The VolumeSnapshots have no owner reference either, they are only linked to this transient PhysicalBackup by label.
+	// They are of no use once the operation is done, as the next scale out / recovery takes a new snapshot.
+	if physicalBackup.Spec.Storage.VolumeSnapshot != nil {
+		snapshotList, err := mdbsnapshot.ListVolumeSnapshots(ctx, r.Client, &physicalBackup)
+		if err != nil {
+			return fmt.Errorf("error listing PhysicalBackup VolumeSnapshots: %v", err)
+		}
+		for i := range snapshotList.Items {
+			if err := r.Delete(ctx, &snapshotList.Items[i]); err != nil && !apierrors.IsNotFound(err) {
+				return fmt.Errorf("error deleting PhysicalBackup VolumeSnapshot: %v", err)
+			}
+		}
+	}
 	return r.Delete(ctx, &physicalBackup)
 }
