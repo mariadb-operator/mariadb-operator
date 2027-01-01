@@ -566,7 +566,8 @@ func (c *Client) AlterUser(ctx context.Context, accountName string, createUserOp
 }
 
 func (c *Client) UserExists(ctx context.Context, username, host string) (bool, error) {
-	row := c.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mysql.user WHERE user=? AND host=?", username, host)
+	// Query mysql.global_priv instead of the mysql.user view, which is not reliable if it has been replaced e.g. by a restore.
+	row := c.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mysql.global_priv WHERE user=? AND host=?", username, host)
 	var count int
 	if err := row.Scan(&count); err != nil {
 		return false, err
