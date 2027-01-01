@@ -45,21 +45,21 @@ spec:
               name: health
           env:
             - name: RELATED_IMAGE_MARIADB
-              value: mariadb:12.3.4
+              value: mariadb:13.1.2
             - name: RELATED_IMAGE_MARIADB_NAME
               value: mariadb
             - name: RELATED_IMAGE_MAXSCALE
-              value: mariadb/maxscale:23.08.13-2
+              value: mariadb/maxscale:24.02.9-2
             - name: RELATED_IMAGE_EXPORTER
               value: prom/mysqld-exporter:v0.21.0
             - name: RELATED_IMAGE_EXPORTER_MAXSCALE
-              value: mariadb/maxscale-prometheus-exporter-ubi:0.0.5
+              value: mariadb/maxscale-prometheus-exporter-ubi:1.2.4
             - name: MARIADB_OPERATOR_IMAGE
               value: ghcr.io/mariadb-operator/mariadb-operator:0.34.0
             - name: MARIADB_GALERA_LIB_PATH
               value: /usr/lib64/galera/libgalera_smm.so
             - name: MARIADB_DEFAULT_VERSION
-              value: "12.3"
+              value: "13.1"
             - name: WATCH_NAMESPACE
               valueFrom:
                 fieldRef:
