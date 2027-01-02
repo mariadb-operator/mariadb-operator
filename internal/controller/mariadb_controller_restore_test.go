@@ -17,7 +17,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("reconcileRestore", Label("basic"), func() {
+var _ = Describe("Restore", Label("basic"), func() {
 	type test struct {
 		jobs         []batchv1.JobStatus
 		wantRestored bool
