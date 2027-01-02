@@ -38,3 +38,21 @@ service:
     port: 9000
   console:
     port: 9001
+
+# SSE-S3 (AES256) wrapping key, required by RustFS to serve SSE-S3 uploads when
+# no KMS wrapping key is configured. Development-only value: never use it in
+# production, and rotate it if this installation ever leaves a local cluster.
+# The local KMS backend below serves SSE-KMS (aws:kms) uploads for the
+# test-physicalbackup-ssekms bucket; it is development/testing only, and its
+# key directory lives on the RustFS data PVC under RUSTFS_KMS_KEY_DIR.
+extraEnv:
+  - name: RUSTFS_SSE_S3_MASTER_KEY
+    value: "MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXY="
+  - name: RUSTFS_KMS_ENABLE
+    value: "true"
+  - name: RUSTFS_KMS_BACKEND
+    value: "local"
+  - name: RUSTFS_KMS_KEY_DIR
+    value: "/data/kms"
+  - name: RUSTFS_KMS_LOCAL_MASTER_KEY
+    value: "MDEyMzQ1Njc4OWFiY2RlZmdoaWprbG1ub3BxcnN0dXY="

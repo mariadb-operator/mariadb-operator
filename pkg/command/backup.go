@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	backuppkg "github.com/mariadb-operator/mariadb-operator/v26/pkg/backup"
-	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
-	ds "github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	backuppkg "github.com/mariadb-operator/mariadb-operator/v27/pkg/backup"
+	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	ds "github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 )
@@ -39,7 +39,7 @@ type BackupOpts struct {
 	OmitCredentials      bool
 	CleanupTargetFile    bool
 	MaxRetentionDuration time.Duration
-	StartGtid            *replication.Gtid
+	StartGtid            *gtid.Gtid
 	TargetTime           time.Time
 	Compression          mariadbv1alpha1.CompressAlgorithm
 	CompressionThreads   *int32
@@ -53,6 +53,8 @@ type BackupOpts struct {
 	S3TLS        bool
 	S3CACertPath string
 	S3Prefix     string
+	S3SSEType    string
+	S3SSEKMSKey  string
 
 	ABS              bool
 	ABSContainerName string
@@ -103,7 +105,7 @@ func WithMaxRetention(d time.Duration) BackupOpt {
 	}
 }
 
-func WithStartGtid(gtid *replication.Gtid) BackupOpt {
+func WithStartGtid(gtid *gtid.Gtid) BackupOpt {
 	return func(bo *BackupOpts) {
 		bo.StartGtid = gtid
 	}
@@ -155,6 +157,13 @@ func WithABSTLS(tls bool) BackupOpt {
 func WithABSCACertPath(caCertPath string) BackupOpt {
 	return func(bo *BackupOpts) {
 		bo.ABSCACertPath = caCertPath
+	}
+}
+
+func WithS3SSE(sseType, kmsKeyID string) BackupOpt {
+	return func(bo *BackupOpts) {
+		bo.S3SSEType = sseType
+		bo.S3SSEKMSKey = kmsKeyID
 	}
 }
 
@@ -542,6 +551,7 @@ func (b *BackupCommand) MariadbOperatorPITR(strictMode bool) (*Command, error) {
 	return NewCommand(nil, args), nil
 }
 
+// MariadbBinlog returns the command that replays the archived binary logs
 func (b *BackupCommand) MariadbBinlog(mariadb *mariadbv1alpha1.MariaDB) (*Command, error) {
 	mariadbBinlogArgs, err := b.mariadbBinlogArgs(mariadb)
 	if err != nil {
@@ -631,7 +641,17 @@ func (b *BackupCommand) mariadbBinlogArgs(mariadb *mariadbv1alpha1.MariaDB) ([]s
 	if b.StartGtid == nil {
 		return nil, errors.New("startGtid must be set")
 	}
-	connFlags, err := ConnectionFlags(&b.CommandOpts, mariadb)
+	// Replay targets a Pod directly through the internal headless Service, as the rest of the Services are fenced while the
+	// binlog replay is pending: the primary Pod when replication is enabled, and the single Pod in the standalone topology.
+	podIndex := 0
+	if mariadb.IsReplicationEnabled() {
+		if mariadb.Status.CurrentPrimaryPodIndex == nil {
+			return nil, errors.New("status.currentPrimaryPodIndex must be set")
+		}
+		podIndex = *mariadb.Status.CurrentPrimaryPodIndex
+	}
+	host := statefulset.PodFQDNWithService(mariadb.ObjectMeta, podIndex, mariadb.InternalServiceKey().Name)
+	connFlags, err := ConnectionFlags(&b.CommandOpts, mariadb, WithHostConnectionFlag(host))
 	if err != nil {
 		return nil, fmt.Errorf("error getting connection flags: %v", err)
 	}
@@ -846,6 +866,18 @@ func (b *BackupCommand) s3Args() []string {
 			b.S3Prefix,
 		)
 	}
+	if b.S3SSEType != "" {
+		args = append(args,
+			"--s3-sse",
+			b.S3SSEType,
+		)
+		if b.S3SSEKMSKey != "" {
+			args = append(args,
+				"--s3-sse-kms-key-id",
+				b.S3SSEKMSKey,
+			)
+		}
+	}
 	return args
 }
 
@@ -893,7 +925,7 @@ func copyBinlogMetaCmds(sourceDir string, destDir string) []string {
 	// This ensures that we have access to the coordinate after restoring the backup.
 	copyBinlogMetaCmd := func(binlogFileName string) string {
 		sourcePath := filepath.Join(sourceDir, binlogFileName)
-		destPath := filepath.Join(destDir, replication.MariaDBOperatorFileName)
+		destPath := filepath.Join(destDir, gtid.MariaDBOperatorFileName)
 		return fmt.Sprintf(`if [ -f %[1]s ]; then 
 	echo "💾 Copying binlog position file '%[1]s' to '%[2]s'";
 	cp %[1]s %[2]s
@@ -903,7 +935,7 @@ fi`,
 		)
 	}
 	return []string{
-		copyBinlogMetaCmd(replication.BinlogFileName),
-		copyBinlogMetaCmd(replication.LegacyBinlogFileName),
+		copyBinlogMetaCmd(gtid.BinlogFileName),
+		copyBinlogMetaCmd(gtid.LegacyBinlogFileName),
 	}
 }

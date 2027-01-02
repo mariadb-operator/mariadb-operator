@@ -3,7 +3,7 @@ package v1alpha1
 import (
 	"time"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/onsi/gomega/format"
@@ -43,6 +43,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -100,6 +108,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -144,6 +160,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -183,6 +207,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -240,6 +272,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -310,6 +350,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -368,6 +416,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -431,6 +487,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -486,6 +550,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -553,6 +625,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -641,6 +721,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -729,6 +817,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -801,6 +897,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -859,6 +963,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -903,6 +1015,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						MariaDBPodTemplate: MariaDBPodTemplate{
 							ServiceAccountName: &objMeta.Name,
 						},
@@ -948,6 +1068,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						Image:             env.RelatedMariadbImage,
 						RootEmptyPassword: ptr.To(false),
 						RootPasswordSecretKeyRef: GeneratedSecretKeyRef{
@@ -1113,6 +1241,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						Image:             "mariadb:lts",
 						RootEmptyPassword: ptr.To(false),
 						RootPasswordSecretKeyRef: GeneratedSecretKeyRef{
@@ -1246,6 +1382,14 @@ var _ = Describe("MariaDB types", func() {
 				&MariaDB{
 					ObjectMeta: objMeta,
 					Spec: MariaDBSpec{
+						Agent: &Agent{
+							Port:      5555,
+							ProbePort: 5566,
+							KubernetesAuth: &KubernetesAuth{
+								Enabled: true,
+							},
+							GracefulShutdownTimeout: ptr.To(metav1.Duration{Duration: 1 * time.Second}),
+						},
 						Replication:       &Replication{},
 						Image:             env.RelatedMariadbImage,
 						RootEmptyPassword: ptr.To(false),
@@ -2286,6 +2430,22 @@ var _ = Describe("MariaDB types", func() {
 				},
 			),
 			Entry(
+				"AzureBlob set returns RestoreSource",
+				BootstrapFrom{
+					AzureBlob: &AzureBlob{
+						ContainerName: "test",
+						ServiceURL:    "test",
+					},
+				},
+				false,
+				&RestoreSource{
+					AzureBlob: &AzureBlob{
+						ContainerName: "test",
+						ServiceURL:    "test",
+					},
+				},
+			),
+			Entry(
 				"all fields set returns RestoreSource",
 				BootstrapFrom{
 					BackupRef: &TypedLocalObjectReference{
@@ -2464,6 +2624,48 @@ var _ = Describe("MariaDB types", func() {
 			Entry("scaling out 2 -> 3", int32(3), ptr.To(2), 2),
 			Entry("scaling out 2 -> 4", int32(4), ptr.To(2), 2),
 			Entry("scale out rolled back below the initial index", int32(2), ptr.To(3), 2),
+		)
+	})
+
+	Describe("IsFenced", func() {
+		bootstrapFromPITR := &BootstrapFrom{
+			PointInTimeRecoveryRef: &LocalObjectReference{Name: "pitr"},
+		}
+		binlogsReplayed := MariaDBStatus{
+			Conditions: []metav1.Condition{{
+				Type:   ConditionTypeBinlogsReplayed,
+				Status: metav1.ConditionTrue,
+			}},
+		}
+		DescribeTable("should determine whether the Services are fenced",
+			func(mdb *MariaDB, expected bool) {
+				Expect(mdb.IsFenced()).To(Equal(expected))
+			},
+			Entry("replication", &MariaDB{Spec: MariaDBSpec{
+				Replication: &Replication{Enabled: true},
+			}}, false),
+			Entry("replication, binlog replay pending", &MariaDB{Spec: MariaDBSpec{
+				Replication:   &Replication{Enabled: true},
+				BootstrapFrom: bootstrapFromPITR,
+			}}, true),
+			Entry("replication, binlogs replayed", &MariaDB{Spec: MariaDBSpec{
+				Replication:   &Replication{Enabled: true},
+				BootstrapFrom: bootstrapFromPITR,
+			}, Status: binlogsReplayed}, false),
+			Entry("standalone, binlog replay pending", &MariaDB{Spec: MariaDBSpec{
+				BootstrapFrom: bootstrapFromPITR,
+			}}, true),
+			Entry("standalone, binlogs replayed", &MariaDB{Spec: MariaDBSpec{
+				BootstrapFrom: bootstrapFromPITR,
+			}, Status: binlogsReplayed}, false),
+			// Binlog replay is not supported by Galera, so fencing would never be lifted.
+			Entry("Galera, bootstrapped from PITR", &MariaDB{Spec: MariaDBSpec{
+				Galera:        &Galera{Enabled: true},
+				BootstrapFrom: bootstrapFromPITR,
+			}}, false),
+			Entry("cordoned", &MariaDB{Spec: MariaDBSpec{
+				Maintenance: &MariaDBMaintenance{Enabled: true, Cordon: true},
+			}}, true),
 		)
 	})
 

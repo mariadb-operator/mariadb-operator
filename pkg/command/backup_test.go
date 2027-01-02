@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	builderpki "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/pki"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	builderpki "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/pki"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
 	"github.com/stretchr/testify/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -1293,6 +1293,38 @@ func TestMariadbOperatorPITR(t *testing.T) {
 			},
 		},
 		{
+			name: "PITR with S3 SSE-KMS",
+			opts: []BackupOpt{
+				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithStartGtid(startGtid),
+				WithTargetTime(targetTime),
+				WithS3("test-bucket", "s3.example.com", "us-west-2", ""),
+				WithS3SSE("aws:kms", "alias/mariadb-backups"),
+			},
+			wantArgs: []string{
+				"pitr",
+				"--path",
+				"/binlogs",
+				"--target-file-path",
+				"/binlogs/file",
+				"--start-gtid",
+				"0-10-1",
+				"--target-time",
+				targetTime.Format(time.RFC3339),
+				"--s3",
+				"--s3-bucket",
+				"test-bucket",
+				"--s3-endpoint",
+				"s3.example.com",
+				"--s3-region",
+				"us-west-2",
+				"--s3-sse",
+				"aws:kms",
+				"--s3-sse-kms-key-id",
+				"alias/mariadb-backups",
+			},
+		},
+		{
 			name: "PITR with compression",
 			opts: []BackupOpt{
 				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
@@ -1472,7 +1504,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 	}
 	startGtid := mustParseGtid(t, "0-10-1")
 	targetTime := time.Now()
-	mdbFlags := "--user=${test} --password=${test} --host=test-primary.test.svc.cluster.local --port=3306"
+	haFlags := "--user=${test} --password=${test} --host=test-1.test-internal.test.svc.cluster.local --port=3306"
 	tlsFlags := "--ssl --ssl-ca /etc/pki/ca.crt --ssl-cert /etc/pki/client.crt --ssl-key /etc/pki/client.key --ssl-verify-server-cert"
 
 	tests := []struct {
@@ -1486,6 +1518,29 @@ func TestMariadbBinlogArgs(t *testing.T) {
 			name: "error when StartGtid is nil",
 			opts: []BackupOpt{
 				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithTargetTime(targetTime),
+				WithUserEnv("test"),
+				WithPasswordEnv("test"),
+			},
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: mdbObjectMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Replication: &mariadbv1alpha1.Replication{
+						Enabled: true,
+					},
+					Port: 3306,
+				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "error when current primary pod index is not set",
+			opts: []BackupOpt{
+				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithStartGtid(startGtid),
 				WithTargetTime(targetTime),
 				WithUserEnv("test"),
 				WithPasswordEnv("test"),
@@ -1518,6 +1573,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					},
 					Port: 3306,
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1526,7 +1584,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
 				),
 			},
 			wantErr: false,
@@ -1551,6 +1609,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 						Enabled: true,
 					},
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1559,7 +1620,7 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s %s",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
 					tlsFlags,
 				),
 			},
@@ -1585,6 +1646,9 @@ func TestMariadbBinlogArgs(t *testing.T) {
 					},
 					Port: 3306,
 				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
 			},
 			wantArgs: []string{
 				"set -euo pipefail",
@@ -1594,7 +1658,67 @@ func TestMariadbBinlogArgs(t *testing.T) {
 						"mariadb --binary-mode %s --log-level=debug",
 					startGtid.String(),
 					targetTime.UTC().Format(time.DateTime),
-					mdbFlags,
+					haFlags,
+				),
+			},
+			wantErr: false,
+		},
+		{
+			name: "standalone replays into the single Pod",
+			opts: []BackupOpt{
+				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithStartGtid(startGtid),
+				WithTargetTime(targetTime),
+				WithUserEnv("test"),
+				WithPasswordEnv("test"),
+			},
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: mdbObjectMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Port: 3306,
+				},
+			},
+			wantArgs: []string{
+				"set -euo pipefail",
+				"echo 💾 Restoring binlogs",
+				fmt.Sprintf(
+					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s",
+					startGtid.String(),
+					targetTime.UTC().Format(time.DateTime),
+					"--user=${test} --password=${test} --host=test-0.test-internal.test.svc.cluster.local --port=3306",
+				),
+			},
+			wantErr: false,
+		},
+		{
+			name: "replication replays into the primary",
+			opts: []BackupOpt{
+				WithPath("/binlogs", "/binlogs/file", "/backup/full"),
+				WithStartGtid(startGtid),
+				WithTargetTime(targetTime),
+				WithUserEnv("test"),
+				WithPasswordEnv("test"),
+			},
+			mariadb: &mariadbv1alpha1.MariaDB{
+				ObjectMeta: mdbObjectMeta,
+				Spec: mariadbv1alpha1.MariaDBSpec{
+					Replication: &mariadbv1alpha1.Replication{
+						Enabled: true,
+					},
+					Port: 3306,
+				},
+				Status: mariadbv1alpha1.MariaDBStatus{
+					CurrentPrimaryPodIndex: ptr.To(1),
+				},
+			},
+			wantArgs: []string{
+				"set -euo pipefail",
+				"echo 💾 Restoring binlogs",
+				fmt.Sprintf(
+					"TZ=UTC mariadb-binlog --start-position=\"%s\" --stop-datetime=\"%s\" $(cat '/binlogs/file') | mariadb --binary-mode %s",
+					startGtid.String(),
+					targetTime.UTC().Format(time.DateTime),
+					haFlags,
 				),
 			},
 			wantErr: false,
@@ -1701,10 +1825,10 @@ func TestPhysicalBackupArgs(t *testing.T) {
 	}
 }
 
-func mustParseGtid(t *testing.T, rawGtid string) *replication.Gtid {
-	gtid, err := replication.ParseGtid(rawGtid)
+func mustParseGtid(t *testing.T, rawGtid string) *gtid.Gtid {
+	g, err := gtid.ParseGtid(rawGtid)
 	if err != nil {
 		t.Fatalf("unexpected error parsing GTID: %v", err)
 	}
-	return gtid
+	return g
 }

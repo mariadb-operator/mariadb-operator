@@ -2,14 +2,13 @@ package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 )
 
 type ClientSet struct {
@@ -21,9 +20,6 @@ type ClientSet struct {
 
 func NewClientSet(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB, env *environment.OperatorEnv,
 	refResolver *refresolver.RefResolver, opts ...mdbhttp.Option) (*ClientSet, error) {
-	if !mariadb.IsHAEnabled() {
-		return nil, errors.New("HA should be enabled to create an agent ClientSet")
-	}
 	clientOpts, err := getClientOpts(ctx, mariadb, env, refResolver)
 	if err != nil {
 		return nil, fmt.Errorf("error getting client options: %v", err)

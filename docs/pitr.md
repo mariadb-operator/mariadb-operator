@@ -14,6 +14,7 @@ Point-in-time recovery (PITR) is a feature that allows you to restore a MariaDB 
 - [Binary log size](#binary-log-size)
 - [Compression](#compression)
 - [Server-Side Encryption with Customer-Provided Keys (SSE-C) For S3](#server-side-encryption-with-customer-provided-keys-sse-c-for-s3)
+- [Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)](#server-side-encryption-with-s3-or-kms-managed-keys-sse-s3-sse-kms)
 - [Binlog inventory](#binlog-inventory)
 - [Binlog timeline and last recoverable time](#binlog-timeline-and-last-recoverable-time)
 - [Point-in-time restoration](#point-in-time-restoration)
@@ -28,7 +29,7 @@ Point-in-time recovery (PITR) is a feature that allows you to restore a MariaDB 
 
 The operator uses [mariadb-binlog](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog) to replay binary logs, in particular, it filters binlog events by passing a GTID to mariadb-binlog via the [`--start-position`](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog/mariadb-binlog-options#j-pos-start-position-pos) flag. This is only supported by __MariaDB server 10.8 and later__, so make sure you are using a compatible MariaDB version.
 
-Regarding supported MariaB topologies, at the moment, binary log archiving and point-in-time recovery are only supported by the __[asynchronous replication topology](./replication.md)__, which already relies on the binary logs for replication. Galera and standalone topologies will be supported in upcoming releases.
+Regarding supported MariaDB topologies, binary log archiving and point-in-time recovery are supported by the __[asynchronous replication](./replication.md)__ and __standalone__ topologies.
 
 ## Storage types
 
@@ -133,6 +134,26 @@ spec:
     name: pitr
 ```
 
+The same applies to the standalone topology: setting `pointInTimeRecoveryRef` enables binary logging and archival, no additional configuration is needed. See the [standalone PITR example](../examples/manifests/mariadb_pitr_s3.yaml) for a full manifest:
+
+> [!IMPORTANT]
+> When upgrading from a version that only supported PITR with asynchronous replication, existing standalone resources that already define `pointInTimeRecoveryRef` will start archiving binary logs.
+>
+> Additionally, standalone resources now run the [agent sidecar](./data_plane.md#agent-sidecar), regardless of whether PITR is enabled.
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb
+spec:
+  storage:
+    size: 1Gi
+  # sidecar agent will archive binary logs to the configured storage.
+  pointInTimeRecoveryRef:
+    name: pitr
+```
+
 Once a full base backup has been completed and the binary logs have been archived, you can perform a point-in-time restoration. For example, you can create a new `MariaDB` instance with the following configuration:
 
 ```yaml
@@ -178,7 +199,7 @@ The backup taken in the new primary will establish a baseline for a new [binlog 
 
 ## Archival
 
-The mariadb-operator [sidecar agent](./data_plane.md#agent-sidecar) will periodically check for new binary logs and archive them to the configured object storage. The archival process is performed on the primary `Pod` in the asynchronous replication topology, you may check the logs of the agent sidecar container, Kubernetes events and status of the `MariaDB` objects to monitor the current status of the archival process:
+The mariadb-operator [sidecar agent](./data_plane.md#agent-sidecar) will periodically check for new binary logs and archive them to the configured object storage. The archival process is performed on the primary `Pod` in the asynchronous replication topology, and on the single `Pod` in the standalone topology. Bear in mind that, in the standalone topology, no binary logs are archived while the `Pod` is unavailable, and the last recoverable time will not advance until it comes back. You may check the logs of the agent sidecar container, Kubernetes events and status of the `MariaDB` objects to monitor the current status of the archival process:
 
 ```bash
 kubectl logs -l k8s.mariadb.com/role=primary -c agent --tail 20
@@ -307,6 +328,30 @@ spec:
 > [!NOTE]  
 > When replaying SSE-C encrypted binary logs via `bootstrapFrom`, the same key must be provided in the S3 configuration.
 
+## Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)
+
+You can also request SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) when the archived binary logs are uploaded. With `aws:kms`, `kmsKeyId` is optional and accepts a key ID, key ARN or alias; when omitted, S3 uses the AWS managed `aws/s3` key:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PointInTimeRecovery
+metadata:
+  name: pitr
+spec:
+  physicalBackupRef:
+    name: physicalbackup-daily
+  storage:
+    s3:
+      bucket: binlogs
+      endpoint: s3.amazonaws.com
+      region: us-east-1
+      sse:
+        type: aws:kms
+        kmsKeyId: alias/mariadb-binlogs
+```
+
+`sse` and `ssec` cannot be used together. Replaying these binary logs needs no extra configuration, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
+
 ## Binlog inventory
 
 The operator maintains an inventory of the archived binary logs in an `index.yaml` file located at the root of the configured object storage. This file contains a list of all the archived binary logs per each server, along with their GTIDs and other metadata utilized internally. Here is an example of the `index.yaml` file:
@@ -388,6 +433,11 @@ spec:
   replicas: 3
   replication:
     enabled: true
+    replica:
+      # must contain the replication password of the source MariaDB when the base backup was taken.
+      replPasswordSecretKeyRef:
+        name: mariadb
+        key: password
   # bootstrap the instance from PITR: restore closest physical backup and replay binary logs up to targetRecoveryTime.
   bootstrapFrom:
     pointInTimeRecoveryRef:
@@ -459,6 +509,10 @@ As you can see, the restoration process includes the following steps:
    2. Pull the binary logs in the timeline into a [staging area](#staging-storage).
    3. Replay the binary logs using [mariadb-binlog](https://mariadb.com/docs/server/clients-and-utilities/logging-tools/mariadb-binlog) from the GTID position of the base backup up to the `targetRecoveryTime`.
 
+While a binlog replay is pending, the Services managed by the operator have no endpoints, so new connections through them are not accepted, avoiding GTID conflicts with live transactions. The replay itself targets the primary Pod (the single Pod in the standalone topology) directly through the internal headless Service, which is not fenced, so the operator and the replay Job can still connect. The Services route traffic to the Pods again once the `BinlogsReplayed` condition is `True`. Note that this fences new connections through the Services only; it does not make the server read-only, and existing connections can still write. When using MaxScale, see [MaxScale point-in-time recovery](./maxscale.md#point-in-time-recovery).
+
+If the replay cannot complete, the Services remain without endpoints until the issue is addressed, see [troubleshooting](#services-without-endpoints-during-point-in-time-restoration).
+
 After having completed the restoration process, the following status conditions will be available for you to inspect the restoration process:
 
 ```bash
@@ -494,6 +548,11 @@ kubectl get mariadb mariadb-repl -o jsonpath='{.status.conditions}' | jq
   },
 ]
 ```
+
+> [!WARNING]
+> The credentials specified in the `MariaDB` resource must match the ones in the base backup:
+> - `spec.rootPasswordSecretKeyRef`: as in any physical backup restoration, see [root credentials](./physical_backup.md#root-credentials).
+> - `spec.replication.replica.replPasswordSecretKeyRef`: only applies to the replication topology. Reference the same `Secret` as the source `MariaDB`, and do not change its password between the base backup and the restoration. The replicas authenticate with the password stored in the base backup until the binary logs have been replayed, so if it does not match, the replicas will not be able to connect to the primary until then. See [troubleshooting](#replicas-unable-to-connect-to-the-primary-during-point-in-time-restoration).
 
 ## Strict mode
 
@@ -783,3 +842,26 @@ mariadb-repl   False   Error replaying binlogs: Invalid binary log timeline: err
 There are two ways to solve this issue:
 - Update the `targetRecoveryTime` in the `MariaDB` resource to be earlier than or equal to the last recoverable time, which in this case is `2026-02-27T16:04:15Z`.
 - Disable `strictMode` in the `PointInTimeRecovery` configuration, allowing to restore up until the latest recoverable time, in this case `2026-02-27T16:04:15Z`.
+
+##### Replicas unable to connect to the primary during point-in-time restoration
+
+If the replication password specified in the `MariaDB` resource does not match the one in the base backup, the replicas will not be able to connect to the primary while the binary logs are being replayed, and they will report the following error:
+
+```bash
+kubectl exec mariadb-repl-1 -c mariadb -- mariadb -u root -p<password> -e "SHOW REPLICA STATUS\G" | grep Last_IO_Error
+Last_IO_Error: error connecting to master 'repl@mariadb-repl-0.mariadb-repl-internal.default.svc.cluster.local:3306' - retry-time: 60  maximum-retries: 100000  message: Access denied for user 'repl'@'10.244.0.39' (using password: YES)
+```
+
+The replicas connect again once the binary logs have been replayed and the replication user has been reconciled. However, if semi-synchronous replication is enabled, the primary waits for an acknowledgement that the replicas cannot send while the binary logs are being replayed: with the default `semiSyncAckTimeout`, the primary falls back to asynchronous replication after the timeout, and with a very large one the replay will not progress. To avoid this, reference the same `replPasswordSecretKeyRef` as the source `MariaDB`. See [point-in-time restoration](#point-in-time-restoration).
+
+##### Services without endpoints during point-in-time restoration
+
+The `Services` managed by the operator have no endpoints until the binary logs have been replayed. If they remain like this, check the `BinlogsReplayed` condition and the logs of the restoration `Job`:
+
+```bash
+kubectl get mariadb mariadb-repl -o jsonpath='{.status.conditions[?(@.type=="BinlogsReplayed")]}'
+kubectl logs job/mariadb-repl-pitr -c mariadb
+```
+
+- If the condition reports an invalid binary log timeline, follow the [steps to address it](#invalid-binary-log-timeline-error-getting-binlog-timeline-between-gtid-and-target-time-timeline-did-not-reach-target-time). The replay is retried automatically.
+- If the `Job` keeps failing, for example because the primary `Pod` was restarted during the replay, the binary logs have been partially replayed and retrying does not help. Delete the `MariaDB` resource along with its `PVCs`, and create it again with the same `bootstrapFrom` to restart the restoration from the base backup.

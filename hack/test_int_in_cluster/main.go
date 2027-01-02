@@ -26,7 +26,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/utils/ptr"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/docker"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/docker"
 )
 
 const (

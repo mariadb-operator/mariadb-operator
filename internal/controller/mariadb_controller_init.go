@@ -8,16 +8,16 @@ import (
 
 	"github.com/go-logr/logr"
 	volumesnapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/replication"
-	jobpkg "github.com/mariadb-operator/mariadb-operator/v26/pkg/job"
-	podpkg "github.com/mariadb-operator/mariadb-operator/v26/pkg/pod"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pvc"
-	stsobj "github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
-	mdbsnapshot "github.com/mariadb-operator/mariadb-operator/v26/pkg/volumesnapshot"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/wait"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/replication"
+	jobpkg "github.com/mariadb-operator/mariadb-operator/v27/pkg/job"
+	podpkg "github.com/mariadb-operator/mariadb-operator/v27/pkg/pod"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pvc"
+	stsobj "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
+	mdbsnapshot "github.com/mariadb-operator/mariadb-operator/v27/pkg/volumesnapshot"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/wait"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -465,12 +465,12 @@ func (r *MariaDBReconciler) ensureReplicationConfiguredInPod(ctx context.Context
 	if err != nil {
 		return fmt.Errorf("error getting replica pod index: %v", err)
 	}
-	// A nil current primary Pod index makes 'ReconcileReplicationInPod' fall back to MariaDB's 'status.currentPrimaryPodIndex'.
+	// An empty current primary makes 'ReconcileReplicationInPod' fall back to MariaDB's 'status.currentPrimaryPodIndex'.
 	// This is acceptable in the Init phase, as the cluster is still bootstrapping and no failover can have happened yet.
 	// TODO: in the replica recovery phase, 'status.currentPrimaryPodIndex' could be stale with MaxScale, if a failover has just
 	// happened. The risk is low, but the replica could be pointed to the old primary. Resolve the current primary from the
 	// MaxScale API here as well, as done in the 'ReplicationReconciler'.
-	req, err := r.ReplicationReconciler.NewReconcileRequest(ctx, mariadb, nil)
+	req, err := r.ReplicationReconciler.NewReconcileRequest(ctx, mariadb, replication.CurrentPrimary{})
 	if err != nil {
 		return fmt.Errorf("error creating replication reconcile request: %v", err)
 	}

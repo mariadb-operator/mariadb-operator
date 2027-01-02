@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	sqlClient "github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	sqlClient "github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -77,6 +77,13 @@ func (tf *SqlFinalizer) Finalize(ctx context.Context, resource Resource) (ctrl.R
 	if result, err := waitForMariaDB(ctx, tf.Client, mariadb, tf.LogSql); !result.IsZero() || err != nil {
 		return result, err
 	}
+	logger := log.FromContext(ctx)
+
+	// The cleanup statements are binlogged and would take the GTIDs of the transactions to be replayed.
+	if mdb, ok := mariadb.(*mariadbv1alpha1.MariaDB); ok && mdb.HasPendingBinlogReplay() {
+		logger.V(1).Info("Binlog replay is pending. Requeuing SQL resource cleanup...", "mariadb", mdb.Name)
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	}
 
 	// TODO: connection pooling. See https://github.com/mariadb-operator/mariadb-operator/issues/7.
 	mdbClient, err := sqlClient.NewClientWithMariaDB(ctx, mariadb, tf.RefResolver)
@@ -87,7 +94,7 @@ func (tf *SqlFinalizer) Finalize(ctx context.Context, resource Resource) (ctrl.R
 
 	cleanupPolicy := ptr.Deref(resource.CleanupPolicy(), mariadbv1alpha1.CleanupPolicyDelete)
 	if cleanupPolicy == mariadbv1alpha1.CleanupPolicyDelete {
-		log.FromContext(ctx).Info("Cleaning up SQL resource")
+		logger.Info("Cleaning up SQL resource")
 
 		if err := tf.WrappedFinalizer.Reconcile(ctx, mdbClient); err != nil {
 			return ctrl.Result{}, fmt.Errorf("error reconciling in TemplateFinalizer: %v", err)

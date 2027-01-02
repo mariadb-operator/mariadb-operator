@@ -22,9 +22,19 @@ spec:
                 if rc ready local; then break; fi
                 sleep 5
               done
-              for bucket in backups physicalbackups binlogs multi-cluster scaleout test-backup test-physicalbackup test-restore test-pitr test-mariadb test-mariadb-physical test-replication-restore-from-backup test-replication-scale-out test-replication-recovery test-mariadb-galera-physical test-multi-cluster test-semi-sync; do
+              for bucket in backups physicalbackups binlogs multi-cluster scaleout test-backup test-physicalbackup test-restore test-pitr test-mariadb test-mariadb-physical test-replication-restore-from-backup test-replication-scale-out test-replication-recovery test-mariadb-galera-physical test-multi-cluster test-semi-sync test-physicalbackup-sse test-physicalbackup-ssekms; do
                 rc mb "local/$bucket" --ignore-existing
               done
+              # Dedicated buckets for SSE integration tests. No bucket-default
+              # encryption is set here on purpose: the `sse` request sent by the
+              # PhysicalBackup must be the only encryption source, so the tests
+              # fail if the operator stops propagating `sse`. SSE-S3 requires
+              # RUSTFS_SSE_S3_MASTER_KEY on the RustFS server (see the
+              # HelmRelease extraEnv).
+              # Create the local KMS key used by the SSE-KMS (aws:kms) test
+              # (idempotent across re-provisioning). Requires the local KMS
+              # backend on the RustFS server (see the HelmRelease extraEnv).
+              rc admin kms key create local --name rustfs-default-key || true
               rc admin user add local mariadb-operator --secret-from-env APP_SECRET_KEY || true
               rc admin policy attach local readwrite --user mariadb-operator
               rc admin user add local console --secret-from-env CONSOLE_SECRET_KEY || true

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/sql"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/sql"
 )
 
 func IsPodHealthy(ctx context.Context, sqlClient *sql.Client) (bool, error) {

@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/azure"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/binlog"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	mariadbcompression "github.com/mariadb-operator/mariadb-operator/v26/pkg/compression"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/interfaces"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/log"
-	mariadbminio "github.com/mariadb-operator/mariadb-operator/v26/pkg/minio"
-	mariadbrepl "github.com/mariadb-operator/mariadb-operator/v26/pkg/replication"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/azure"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/binlog"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	mariadbcompression "github.com/mariadb-operator/mariadb-operator/v27/pkg/compression"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/gtid"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/interfaces"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/log"
+	mariadbminio "github.com/mariadb-operator/mariadb-operator/v27/pkg/minio"
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/util/retry"
@@ -39,13 +39,15 @@ var (
 	targetTimeRaw string
 	strictMode    bool
 
-	s3           bool
-	s3Bucket     string
-	s3Endpoint   string
-	s3Region     string
-	s3TLS        bool
-	s3CACertPath string
-	s3Prefix     string
+	s3            bool
+	s3Bucket      string
+	s3Endpoint    string
+	s3Region      string
+	s3TLS         bool
+	s3CACertPath  string
+	s3Prefix      string
+	s3SSE         string
+	s3SSEKMSKeyID string
 
 	abs           bool
 	absContainer  string
@@ -84,6 +86,8 @@ func init() {
 	RootCmd.Flags().StringVar(&s3Region, "s3-region", "us-east-1", "S3 region name to use.")
 	RootCmd.Flags().BoolVar(&s3TLS, "s3-tls", false, "Enable S3 TLS connections.")
 	RootCmd.Flags().StringVar(&s3CACertPath, "s3-ca-cert-path", "", "Path to the CA to be trusted when connecting to S3.")
+	RootCmd.Flags().StringVar(&s3SSE, "s3-sse", "", "S3 server-side encryption to request on uploads: AES256 or aws:kms.")
+	RootCmd.Flags().StringVar(&s3SSEKMSKeyID, "s3-sse-kms-key-id", "", "KMS key to use with aws:kms server-side encryption.")
 
 	RootCmd.PersistentFlags().BoolVar(&abs, "abs", false, "Enable Azure Blob backup storage.")
 	RootCmd.PersistentFlags().StringVar(&absContainer, "abs-container", "backups", "Name of the container to store backups.")
@@ -109,7 +113,7 @@ var RootCmd = &cobra.Command{
 			os.Exit(1)
 		}
 		// TODO: support multiple GTID domain IDs
-		startGtid, err := mariadbrepl.ParseGtid(startGtidRaw)
+		startGtid, err := gtid.ParseGtid(startGtidRaw)
 		if err != nil {
 			logger.Error(err, "Error parsing start GTID", "gtid", startGtidRaw)
 			os.Exit(1)
@@ -219,6 +223,10 @@ func getS3Client() (*mariadbminio.Client, error) {
 	if ssecKey := os.Getenv(builder.S3SSECCustomerKey); ssecKey != "" {
 		logger.Info("configuring S3 SSE-C encryption")
 		minioOpts = append(minioOpts, mariadbminio.WithSSECCustomerKey(ssecKey))
+	}
+	if s3SSE != "" {
+		logger.Info("configuring S3 server-side encryption", "type", s3SSE)
+		minioOpts = append(minioOpts, mariadbminio.WithSSE(s3SSE, s3SSEKMSKeyID))
 	}
 
 	client, err := mariadbminio.NewMinioClient(path, s3Bucket, s3Endpoint, minioOpts...)

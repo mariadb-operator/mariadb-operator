@@ -9,27 +9,28 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/hashicorp/go-multierror"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
-	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
-	condition "github.com/mariadb-operator/mariadb-operator/v26/pkg/condition"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/auth"
-	certctrl "github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/certificate"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/deployment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/rbac"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/secret"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/service"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/servicemonitor"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/controller/statefulset"
-	ds "github.com/mariadb-operator/mariadb-operator/v26/pkg/datastructures"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/discovery"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/hash"
-	mxsclient "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/client"
-	mxsconfig "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/config"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/pod"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	stsobj "github.com/mariadb-operator/mariadb-operator/v26/pkg/statefulset"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
+	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
+	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/auth"
+	certctrl "github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/certificate"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/deployment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/pdb"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/rbac"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/secret"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/service"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/servicemonitor"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/controller/statefulset"
+	ds "github.com/mariadb-operator/mariadb-operator/v27/pkg/datastructures"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/discovery"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/hash"
+	mxsclient "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/client"
+	mxsconfig "github.com/mariadb-operator/mariadb-operator/v27/pkg/maxscale/config"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/pod"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
+	stsobj "github.com/mariadb-operator/mariadb-operator/v27/pkg/statefulset"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
@@ -66,6 +67,7 @@ type MaxScaleReconciler struct {
 	AuthReconciler           *auth.AuthReconciler
 	StatefulSetReconciler    *statefulset.StatefulSetReconciler
 	ServiceReconciler        *service.ServiceReconciler
+	PDBReconciler            *pdb.PDBReconciler
 	DeploymentReconciler     *deployment.DeploymentReconciler
 	ServiceMonitorReconciler *servicemonitor.ServiceMonitorReconciler
 	CertReconciler           *certctrl.CertReconciler
@@ -100,7 +102,7 @@ type reconcilePhaseMaxScale struct {
 //+kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=list;watch;create;patch
 //+kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=list;deletecollection
 //+kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=list;watch;create;patch
-//+kubebuilder:rbac:groups=policy,resources=poddisruptionbudgets,verbs=list;watch;create;patch
+//+kubebuilder:rbac:groups=policy,resources=poddisruptionbudgets,verbs=list;watch;create;patch;delete
 //+kubebuilder:rbac:groups=apps,resources=deployments,verbs=list;watch;create;patch
 //+kubebuilder:rbac:groups=monitoring.coreos.com,resources=servicemonitors,verbs=list;watch;create;patch
 //+kubebuilder:rbac:groups=cert-manager.io,resources=certificates,verbs=list;watch;create;patch
@@ -165,6 +167,10 @@ func (r *MaxScaleReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		{
 			name:      "StatefulSet Ready",
 			reconcile: r.ensureStatefulSetReady,
+		},
+		{
+			name:      "Binlog Replay Ready",
+			reconcile: r.ensureBinlogReplayReady,
 		},
 		{
 			name:      "Client",
@@ -501,50 +507,35 @@ func (r *MaxScaleReconciler) reconcileStatefulSet(ctx context.Context, req *requ
 
 func (r *MaxScaleReconciler) reconcilePodDisruptionBudget(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
 	mxs := req.mxs
-	if mxs.Spec.PodDisruptionBudget != nil {
-		return ctrl.Result{}, r.reconcilePDBWithAvailability(
-			ctx,
-			mxs,
-			mxs.Spec.PodDisruptionBudget.MinAvailable,
-			mxs.Spec.PodDisruptionBudget.MaxUnavailable,
-		)
-	}
-	if mxs.Spec.Replicas > 1 {
-		minAvailable := intstr.FromString("50%")
-		return ctrl.Result{}, r.reconcilePDBWithAvailability(
-			ctx,
-			mxs,
-			&minAvailable,
-			nil,
-		)
-	}
-	return ctrl.Result{}, nil
-}
-
-func (r *MaxScaleReconciler) reconcilePDBWithAvailability(ctx context.Context, maxscale *mariadbv1alpha1.MaxScale,
-	minAvailable, maxUnavailable *intstr.IntOrString) error {
-	key := client.ObjectKeyFromObject(maxscale)
-	var existingPDB policyv1.PodDisruptionBudget
-	if err := r.Get(ctx, key, &existingPDB); err == nil {
-		return nil
+	key := client.ObjectKeyFromObject(mxs)
+	var minAvailable, maxUnavailable *intstr.IntOrString
+	switch {
+	case mxs.Spec.PodDisruptionBudget != nil:
+		minAvailable = mxs.Spec.PodDisruptionBudget.MinAvailable
+		maxUnavailable = mxs.Spec.PodDisruptionBudget.MaxUnavailable
+	case mxs.Spec.Replicas > 1:
+		defaultMinAvailable := intstr.FromString("50%")
+		minAvailable = &defaultMinAvailable
+	default:
+		return ctrl.Result{}, r.PDBReconciler.DeleteControlled(ctx, key, mxs)
 	}
 
 	selectorLabels :=
 		labels.NewLabelsBuilder().
-			WithMaxScaleSelectorLabels(maxscale).
+			WithMaxScaleSelectorLabels(mxs).
 			Build()
 	opts := builder.PodDisruptionBudgetOpts{
-		Metadata:       maxscale.Spec.InheritMetadata,
+		Metadata:       mxs.Spec.InheritMetadata,
 		Key:            key,
 		MinAvailable:   minAvailable,
 		MaxUnavailable: maxUnavailable,
 		SelectorLabels: selectorLabels,
 	}
-	pdb, err := r.Builder.BuildPodDisruptionBudget(opts, maxscale)
+	desiredPDB, err := r.Builder.BuildPodDisruptionBudget(opts, mxs)
 	if err != nil {
-		return fmt.Errorf("error building PodDisruptionBudget: %v", err)
+		return ctrl.Result{}, fmt.Errorf("error building PodDisruptionBudget: %v", err)
 	}
-	return r.Create(ctx, pdb)
+	return ctrl.Result{}, r.PDBReconciler.Reconcile(ctx, desiredPDB)
 }
 
 func (r *MaxScaleReconciler) reconcileService(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
@@ -578,13 +569,15 @@ func (r *MaxScaleReconciler) reconcileInternalService(ctx context.Context, maxsc
 
 func (r *MaxScaleReconciler) reconcileKubernetesService(ctx context.Context, maxscale *mariadbv1alpha1.MaxScale) error {
 	key := client.ObjectKeyFromObject(maxscale)
-	selectorLabelsBuilder :=
-		labels.NewLabelsBuilder().
-			WithMaxScaleSelectorLabels(maxscale)
-	if maxscale.IsMaintenanceModeEnabled() {
-		selectorLabelsBuilder = selectorLabelsBuilder.WithCordon(maxscale)
+	pendingBinlogReplay, err := r.hasPendingBinlogReplay(ctx, maxscale)
+	if err != nil {
+		return err
 	}
-	selectorLabels := selectorLabelsBuilder.Build()
+	selectorLabels :=
+		labels.NewLabelsBuilder().
+			WithMaxScaleSelectorLabels(maxscale).
+			WithCordon(maxscale.IsCordonEnabled() || pendingBinlogReplay).
+			Build()
 
 	ports := []corev1.ServicePort{
 		{
@@ -691,6 +684,20 @@ func (r *MaxScaleReconciler) ensureStatefulSetReady(ctx context.Context, req *re
 	return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
 }
 
+// ensureBinlogReplayReady waits until the related MariaDB has no pending binlog replay. The next phases change the MaxScale config,
+// which is written by the config sync to mysql.maxscale_config in the primary, taking the GTIDs of the transactions to be replayed.
+func (r *MaxScaleReconciler) ensureBinlogReplayReady(ctx context.Context, req *requestMaxScale) (ctrl.Result, error) {
+	pendingBinlogReplay, err := r.hasPendingBinlogReplay(ctx, req.mxs)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !pendingBinlogReplay {
+		return ctrl.Result{}, nil
+	}
+	log.FromContext(ctx).V(1).Info("Binlog replay is pending. Requeuing...")
+	return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+}
+
 func (r *MaxScaleReconciler) isStatefulSetReady(sts *appsv1.StatefulSet, mxs *mariadbv1alpha1.MaxScale) bool {
 	return sts.Status.ReadyReplicas == sts.Status.Replicas && sts.Status.ReadyReplicas == mxs.Spec.Replicas
 }
@@ -713,6 +720,18 @@ func (r *MaxScaleReconciler) reconcileAuth(ctx context.Context, req *requestMaxS
 	mariadb, err := r.RefResolver.MariaDB(ctx, mxs.Spec.MariaDBRef, mxs.Namespace)
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("error getting MariaDB: %v", err)
+	}
+	// When MaxScale is already provisioned (e.g. the MariaDB was recreated and is bootstrapping from a PITR),
+	// skip the auth reconciliation while the binlog replay is pending without blocking the later phases,
+	// as the Kubernetes Service phase is responsible for fencing the clients during the replay.
+	if mariadb.HasPendingBinlogReplay() {
+		provisioned, err := r.isProvisioned(ctx, mxs)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if provisioned {
+			return ctrl.Result{}, nil
+		}
 	}
 	// This prevents:
 	// - MaxScale and MariaDB provisioning from happening in parallel.
@@ -1758,4 +1777,33 @@ func (r *MaxScaleReconciler) SetupWithManager(ctx context.Context, mgr ctrl.Mana
 	}
 
 	return builder.Complete(r)
+}
+
+// isProvisioned indicates whether the MaxScale StatefulSet has already been created.
+func (r *MaxScaleReconciler) isProvisioned(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
+	var sts appsv1.StatefulSet
+	if err := r.Get(ctx, client.ObjectKeyFromObject(mxs), &sts); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("error getting StatefulSet: %v", err)
+	}
+	return true, nil
+}
+
+// hasPendingBinlogReplay indicates whether the related MariaDB has a pending binlog replay. MaxScale reaches the MariaDB Pods
+// through the internal headless Service, so the MaxScale Service must not route clients while the replay is pending,
+// as their writes would take the GTIDs of the transactions to be replayed.
+func (r *MaxScaleReconciler) hasPendingBinlogReplay(ctx context.Context, mxs *mariadbv1alpha1.MaxScale) (bool, error) {
+	if mxs.Spec.MariaDBRef == nil {
+		return false, nil
+	}
+	mdb, err := r.RefResolver.MariaDB(ctx, mxs.Spec.MariaDBRef, mxs.Namespace)
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("error getting MariaDB: %v", err)
+	}
+	return !mdb.IsGaleraEnabled() && mdb.HasPendingBinlogReplay(), nil
 }

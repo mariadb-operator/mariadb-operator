@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/builder"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/builder"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -99,9 +99,6 @@ func (r *RBACReconciler) ReconcileMariadbRBAC(ctx context.Context, mariadb *mari
 	sa, err := r.ReconcileServiceAccount(ctx, key, mariadb, mariadb.Spec.InheritMetadata)
 	if err != nil {
 		return fmt.Errorf("error reconciling ServiceAccount: %v", err)
-	}
-	if !mariadb.IsHAEnabled() {
-		return nil
 	}
 
 	rules := []rbacv1.PolicyRule{
@@ -204,6 +201,20 @@ func (r *RBACReconciler) reconcileClusterRoleBinding(ctx context.Context, key ty
 				existingCRB.Name,
 			)
 		}
+		// Existing CRBs carry an invalid namespaced ownerReference; strip it and
+		// move ownership to the annotation so the GC stops warning.
+		if len(existingCRB.OwnerReferences) > 0 ||
+			existingCRB.Annotations[builder.ClusterRoleBindingOwnerUIDAnnotation] != string(mariadb.GetUID()) {
+			patch := client.MergeFrom(existingCRB.DeepCopy())
+			existingCRB.OwnerReferences = nil
+			if existingCRB.Annotations == nil {
+				existingCRB.Annotations = map[string]string{}
+			}
+			existingCRB.Annotations[builder.ClusterRoleBindingOwnerUIDAnnotation] = string(mariadb.GetUID())
+			if err := r.Patch(ctx, &existingCRB, patch); err != nil {
+				return fmt.Errorf("error patching ClusterRoleBinding: %v", err)
+			}
+		}
 		return nil
 	}
 	if !apierrors.IsNotFound(err) {
@@ -226,6 +237,9 @@ func isOwnedBy(owner client.Object, child client.Object) bool {
 		if ownerRef.UID == owner.GetUID() {
 			return true
 		}
+	}
+	if crb, ok := child.(*rbacv1.ClusterRoleBinding); ok {
+		return crb.Annotations[builder.ClusterRoleBindingOwnerUIDAnnotation] == string(owner.GetUID())
 	}
 	return false
 }

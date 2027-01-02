@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/environment"
-	mdbhttp "github.com/mariadb-operator/mariadb-operator/v26/pkg/http"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/environment"
+	mdbhttp "github.com/mariadb-operator/mariadb-operator/v27/pkg/http"
 	"github.com/stretchr/testify/assert"
 )
 

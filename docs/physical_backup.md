@@ -10,6 +10,7 @@
 - [Scheduling](#scheduling)
 - [Compression](#compression)
 - [Server-Side Encryption with Customer-Provided Keys (SSE-C) For S3](#server-side-encryption-with-customer-provided-keys-sse-c-for-s3)
+- [Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)](#server-side-encryption-with-s3-or-kms-managed-keys-sse-s3-sse-kms)
 - [Retention policy](#retention-policy)
 - [Target policy](#target-policy)
 - [Restoration](#restoration)
@@ -196,6 +197,30 @@ spec:
 > [!NOTE]
 > When restoring from SSE-C encrypted backups via `bootstrapFrom`, the same key must be provided in the S3 configuration.
 
+## Server-Side Encryption with S3 or KMS managed keys (SSE-S3, SSE-KMS)
+
+If you'd rather let S3 manage the keys, you can request SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) on uploads. With `aws:kms`, `kmsKeyId` is optional and accepts a key ID, key ARN or alias; when omitted, S3 uses the AWS managed `aws/s3` key. This is useful when the bucket policy requires encrypted uploads, for example on EKS with IRSA:
+
+```yaml
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PhysicalBackup
+metadata:
+  name: physicalbackup
+spec:
+  mariaDbRef:
+    name: mariadb
+  storage:
+    s3:
+      bucket: physicalbackups
+      endpoint: s3.amazonaws.com
+      region: us-east-1
+      sse:
+        type: aws:kms
+        kmsKeyId: alias/mariadb-backups
+```
+
+`sse` and `ssec` cannot be used together. No extra configuration is needed to restore these backups, as S3 decrypts them transparently on reads, provided the credentials are allowed to use the KMS key.
+
 ## Retention policy
 
 You can define a retention policy both for backups based on `mariadb-backup` and for `VolumeSnapshots`. The retention policy allows you to specify how long backups should be retained before they are automatically deleted. This can be defined via the `maxRetention` field in the `PhysicalBackup` resource:
@@ -236,6 +261,8 @@ The following target policies are available:
 - `PreferReplica`: The backup will be taken in a ready replica if available, otherwise it will be taken in the primary `Pod`.
 
 When using the `PreferReplica` target policy, you may be willing to schedule the backups even if the `MariaDB` resource is not ready. In this case, you can set `mariaDbRef.waitForIt=false` to allow scheduling the backup even if no replicas are available.
+
+When taking a backup in a replica, `mariadb-backup` stops the replica SQL thread during the backup (`--safe-slave-backup`). If an attempt fails after stopping it and the `Job` retries, the SQL thread may be left stopped. To prevent this, once a `PhysicalBackup` `Job` finishes, successfully or not, or is deleted after exceeding the `timeout`, and no other `PhysicalBackup` `Job` for the same `MariaDB` is running, the operator starts the SQL thread of any replica where it is stopped without an error. This happens once per `Job`, so stopping the SQL thread manually afterwards is respected. Replicas whose replication threads are not running are not selected as backup targets.
 
 ## Restoration
 
