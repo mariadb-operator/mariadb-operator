@@ -304,7 +304,7 @@ var _ = Describe("External MariaDB spec", func() {
 					},
 					Key: "password",
 				},
-				MaxUserConnections: 20,
+				MaxUserConnections: ptr.To(int32(20)),
 			},
 		}
 		Expect(k8sClient.Create(testCtx, &user)).To(Succeed())

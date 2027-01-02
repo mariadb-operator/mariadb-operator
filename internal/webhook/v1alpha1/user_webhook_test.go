@@ -45,7 +45,7 @@ var _ = Describe("v1alpha1.User webhook", func() {
 							},
 							Key: "password",
 						},
-						MaxUserConnections: 10,
+						MaxUserConnections: ptr.To(int32(10)),
 					},
 				},
 				false,
@@ -73,7 +73,7 @@ var _ = Describe("v1alpha1.User webhook", func() {
 							},
 							Key: "password",
 						},
-						MaxUserConnections: 10,
+						MaxUserConnections: ptr.To(int32(10)),
 					},
 				},
 				true,
@@ -102,7 +102,7 @@ var _ = Describe("v1alpha1.User webhook", func() {
 							Issuer:  ptr.To("/CN=mariadb-galera-ca"),
 							Subject: ptr.To("/CN=mariadb-galera-ca"),
 						},
-						MaxUserConnections: 10,
+						MaxUserConnections: ptr.To(int32(10)),
 					},
 				},
 				false,
@@ -132,11 +132,45 @@ var _ = Describe("v1alpha1.User webhook", func() {
 							Issuer:  ptr.To("/CN=mariadb-galera-ca"),
 							Subject: ptr.To("/CN=mariadb-galera-ca"),
 						},
-						MaxUserConnections: 10,
+						MaxUserConnections: ptr.To(int32(10)),
 					},
 				},
 				true,
 			),
+		)
+	})
+
+	Context("When persisting maxUserConnections", func() {
+		DescribeTable(
+			"Should not be defaulted",
+			func(name string, maxUserConnections *int32) {
+				user := v1alpha1.User{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      name,
+						Namespace: testNamespace,
+					},
+					Spec: v1alpha1.UserSpec{
+						MariaDBRef: v1alpha1.MariaDBRef{
+							ObjectReference: v1alpha1.ObjectReference{
+								Name: "mariadb-webhook",
+							},
+							WaitForIt: true,
+						},
+						MaxUserConnections: maxUserConnections,
+					},
+				}
+				Expect(k8sClient.Create(testCtx, &user)).To(Succeed())
+				DeferCleanup(func() {
+					Expect(k8sClient.Delete(testCtx, &user)).To(Succeed())
+				})
+
+				var persisted v1alpha1.User
+				Expect(k8sClient.Get(testCtx, client.ObjectKeyFromObject(&user), &persisted)).To(Succeed())
+				Expect(persisted.Spec.MaxUserConnections).To(Equal(maxUserConnections))
+			},
+			Entry("Unset", "test-user-max-conns-unset", nil),
+			Entry("Explicit zero", "test-user-max-conns-zero", ptr.To(int32(0))),
+			Entry("Explicit limit", "test-user-max-conns-limit", ptr.To(int32(20))),
 		)
 	})
 
@@ -178,7 +212,7 @@ var _ = Describe("v1alpha1.User webhook", func() {
 						},
 						Key: "password",
 					},
-					MaxUserConnections: 10,
+					MaxUserConnections: ptr.To(int32(10)),
 				},
 			}
 			Expect(k8sClient.Create(testCtx, &user)).To(Succeed())
@@ -216,7 +250,7 @@ var _ = Describe("v1alpha1.User webhook", func() {
 			Entry(
 				"Updating MaxUserConnections",
 				func(umdb *v1alpha1.User) {
-					umdb.Spec.MaxUserConnections = 20
+					umdb.Spec.MaxUserConnections = ptr.To(int32(20))
 				},
 				false,
 			),
