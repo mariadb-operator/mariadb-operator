@@ -1,8 +1,6 @@
 package controller
 
 import (
-	"testing"
-
 	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
 	condition "github.com/mariadb-operator/mariadb-operator/v27/pkg/condition"
 	batchv1 "k8s.io/api/batch/v1"
@@ -14,35 +12,23 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
-func TestReconcileRestore(t *testing.T) {
-	scheme := runtime.NewScheme()
-	utilruntime.Must(mariadbv1alpha1.AddToScheme(scheme))
-	running := batchv1.JobStatus{Active: 1}
-	completed := batchv1.JobStatus{
-		Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}},
-	}
-	failed := batchv1.JobStatus{
-		Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}},
-	}
-
-	for _, tc := range []struct {
-		name         string
+var _ = Describe("reconcileRestore", Label("basic"), func() {
+	type test struct {
 		jobs         []batchv1.JobStatus
 		wantRestored bool
 		wantReason   string
-	}{
-		{name: "running", jobs: []batchv1.JobStatus{running}, wantReason: mariadbv1alpha1.ConditionReasonRestoreBackup},
-		{name: "completed", jobs: []batchv1.JobStatus{completed}, wantRestored: true},
-		{name: "failed", jobs: []batchv1.JobStatus{failed}, wantReason: mariadbv1alpha1.ConditionReasonJobFailed},
-		{
-			name:       "running again after failure",
-			jobs:       []batchv1.JobStatus{failed, running},
-			wantReason: mariadbv1alpha1.ConditionReasonRestoreBackup,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	}
+
+	DescribeTable("reconciles restore Job state",
+		func(tc test) {
+			scheme := runtime.NewScheme()
+			utilruntime.Must(mariadbv1alpha1.AddToScheme(scheme))
+
 			mdb := &mariadbv1alpha1.MariaDB{
 				ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "test"},
 				Spec: mariadbv1alpha1.MariaDBSpec{
@@ -56,44 +42,47 @@ func TestReconcileRestore(t *testing.T) {
 			r := &MariaDBReconciler{Client: c}
 
 			for _, status := range tc.jobs {
-				if err := c.Get(testCtx, key, restore); err != nil {
-					t.Fatal(err)
-				}
+				Expect(c.Get(testCtx, key, restore)).To(Succeed())
 				condition.SetCompleteWithJob(&restore.Status, &batchv1.Job{Status: status})
-				if err := c.Status().Update(testCtx, restore); err != nil {
-					t.Fatal(err)
-				}
+				Expect(c.Status().Update(testCtx, restore)).To(Succeed())
 				result, err := r.reconcileRestore(testCtx, mdb)
-				if err != nil {
-					t.Fatalf("reconciling restore: %v", err)
-				}
-				if result.Requeue != restore.IsFailed() { //nolint:staticcheck // Requeue gives exponential backoff.
-					t.Errorf("expected Requeue=%t, got %+v", restore.IsFailed(), result)
-				}
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result.Requeue).To(Equal(restore.IsFailed())) //nolint:staticcheck // Requeue gives exponential backoff.
 			}
 
-			if err := c.Get(testCtx, client.ObjectKeyFromObject(mdb), mdb); err != nil {
-				t.Fatal(err)
-			}
+			Expect(c.Get(testCtx, client.ObjectKeyFromObject(mdb), mdb)).To(Succeed())
 			err := c.Get(testCtx, key, restore)
 			if tc.wantRestored {
-				if !apierrors.IsNotFound(err) {
-					t.Errorf("expected Restore to be deleted, got error %v", err)
-				}
-				if !mdb.HasRestoredBackup() {
-					t.Error("expected BackupRestored=True")
-				}
+				Expect(apierrors.IsNotFound(err)).To(BeTrue())
+				Expect(mdb.HasRestoredBackup()).To(BeTrue())
 				return
 			}
-			if err != nil {
-				t.Fatalf("expected Restore to be kept: %v", err)
-			}
+			Expect(err).NotTo(HaveOccurred())
 			for _, typ := range []string{mariadbv1alpha1.ConditionTypeBackupRestored, mariadbv1alpha1.ConditionTypeReady} {
 				got := meta.FindStatusCondition(mdb.Status.Conditions, typ)
-				if got == nil || got.Status != metav1.ConditionFalse || got.Reason != tc.wantReason {
-					t.Errorf("expected %s=False with reason %s, got %+v", typ, tc.wantReason, got)
-				}
+				Expect(got).NotTo(BeNil())
+				Expect(got.Status).To(Equal(metav1.ConditionFalse))
+				Expect(got.Reason).To(Equal(tc.wantReason))
 			}
-		})
-	}
-}
+		},
+		Entry("running", test{
+			jobs:       []batchv1.JobStatus{{Active: 1}},
+			wantReason: mariadbv1alpha1.ConditionReasonRestoreBackup,
+		}),
+		Entry("completed", test{
+			jobs:         []batchv1.JobStatus{{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}},
+			wantRestored: true,
+		}),
+		Entry("failed", test{
+			jobs:       []batchv1.JobStatus{{Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}}},
+			wantReason: mariadbv1alpha1.ConditionReasonJobFailed,
+		}),
+		Entry("running again after failure", test{
+			jobs: []batchv1.JobStatus{
+				{Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}},
+				{Active: 1},
+			},
+			wantReason: mariadbv1alpha1.ConditionReasonRestoreBackup,
+		}),
+	)
+})
