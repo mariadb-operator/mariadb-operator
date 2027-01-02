@@ -18,6 +18,7 @@ import (
 	mxsclientset "github.com/mariadb-operator/mariadb-operator/v26/pkg/maxscale/clientset"
 	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 // MaxScale API
@@ -382,6 +383,41 @@ func (m *maxScaleAPI) patchMaxScaleConfigSync(ctx context.Context) error {
 	}
 
 	return m.client.MaxScale.Patch(ctx, &attrs)
+}
+
+func (m *maxScaleAPI) reconcileRuntimeParameters(ctx context.Context) error {
+	desired := make(map[string]string, len(m.mxs.Spec.Config.Params))
+	for name, value := range m.mxs.Spec.Config.Params {
+		if !strings.HasPrefix(name, "config_sync_") {
+			desired[name] = value
+		}
+	}
+	current, err := m.client.MaxScale.GetParameters(ctx)
+	if err != nil {
+		return fmt.Errorf("error getting MaxScale parameters: %v", err)
+	}
+	changed, err := mxsclient.ChangedParameters(desired, current)
+	if err != nil || len(changed) == 0 {
+		return err
+	}
+	modifiable, err := m.client.MaxScale.RuntimeParameters(ctx)
+	if err != nil {
+		return fmt.Errorf("error getting MaxScale runtime parameters: %v", err)
+	}
+	names := make([]string, 0, len(changed))
+	for name := range changed {
+		if !modifiable[name] {
+			delete(changed, name)
+			continue
+		}
+		names = append(names, name)
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	log.FromContext(ctx).Info("Changing MaxScale parameters at runtime", "parameters", names)
+	return m.client.MaxScale.PatchParameters(ctx, changed)
 }
 
 func (m *maxScaleAPI) mariadbMonSwitchover(ctx context.Context, primary, newPrimary string) error {
