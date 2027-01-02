@@ -38,6 +38,17 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, desiredSvc *corev1.Se
 	existingSvc.Spec.LoadBalancerClass = desiredSvc.Spec.LoadBalancerClass
 	existingSvc.Spec.Selector = desiredSvc.Spec.Selector
 	existingSvc.Spec.Type = desiredSvc.Spec.Type
+	existingSvc.Spec.LoadBalancerSourceRanges = desiredSvc.Spec.LoadBalancerSourceRanges
+	existingSvc.Spec.ExternalTrafficPolicy = desiredSvc.Spec.ExternalTrafficPolicy
+	existingSvc.Spec.SessionAffinity = desiredSvc.Spec.SessionAffinity
+	if desiredSvc.Spec.SessionAffinity != corev1.ServiceAffinityClientIP {
+		// The API server defaults this config for 'ClientIP' and rejects it for any other affinity.
+		existingSvc.Spec.SessionAffinityConfig = nil
+	}
+	// Some load balancer controllers write the allocated IP to this field, do not clear it when it is not specified.
+	if desiredSvc.Spec.LoadBalancerIP != "" {
+		existingSvc.Spec.LoadBalancerIP = desiredSvc.Spec.LoadBalancerIP
+	}
 
 	if existingSvc.Annotations == nil {
 		existingSvc.Annotations = make(map[string]string)
