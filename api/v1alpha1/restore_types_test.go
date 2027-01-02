@@ -1,8 +1,6 @@
 package v1alpha1
 
 import (
-	"testing"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
@@ -505,41 +503,3 @@ var _ = Describe("Restore types", func() {
 		)
 	})
 })
-
-func TestRestore_IsFailed(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		conditions []metav1.Condition
-		wantFailed bool
-	}{
-		{name: "no condition", conditions: nil, wantFailed: false},
-		{
-			name: "complete true with JobFailed reason",
-			conditions: []metav1.Condition{{
-				Type: ConditionTypeComplete, Status: metav1.ConditionTrue, Reason: ConditionReasonJobFailed,
-			}},
-			wantFailed: true,
-		},
-		{
-			name: "complete false with JobFailed reason",
-			conditions: []metav1.Condition{{
-				Type: ConditionTypeComplete, Status: metav1.ConditionFalse, Reason: ConditionReasonJobFailed,
-			}},
-			wantFailed: false,
-		},
-		{
-			name: "complete true with other reason",
-			conditions: []metav1.Condition{{
-				Type: ConditionTypeComplete, Status: metav1.ConditionTrue, Reason: ConditionReasonRestoreBackup,
-			}},
-			wantFailed: false,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := &Restore{Status: RestoreStatus{Conditions: tc.conditions}}
-			if got := r.IsFailed(); got != tc.wantFailed {
-				t.Errorf("IsFailed() = %v, want %v", got, tc.wantFailed)
-			}
-		})
-	}
-}

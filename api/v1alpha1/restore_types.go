@@ -165,7 +165,7 @@ func (r *Restore) IsComplete() bool {
 
 func (r *Restore) IsFailed() bool {
 	c := meta.FindStatusCondition(r.Status.Conditions, ConditionTypeComplete)
-	return c != nil && c.Status == metav1.ConditionTrue && c.Reason == ConditionReasonJobFailed
+	return c != nil && c.Reason == ConditionReasonJobFailed
 }
 
 func (r *Restore) SetDefaults(mariadb *MariaDB) {
