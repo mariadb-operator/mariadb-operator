@@ -112,7 +112,7 @@ func (r *PodReplicationController) ReconcilePodNotReady(ctx context.Context, pod
 		var noCandidates *replication.NoPromotionCandidatesError
 		if errors.As(err, &noCandidates) {
 			logger.Info("Automatic failover could not find a promotion candidate", "primary", pod.Name,
-				"secondary-pods", len(noCandidates.RejectedReplicas), "rejected-replicas", noCandidates.RejectedReplicas)
+				"rejected-replicas", noCandidates.RejectedReplicas)
 		}
 		return fmt.Errorf("error getting promotion candidate: %v", err)
 	}

@@ -3,18 +3,17 @@ package controller
 import (
 	"context"
 	"sort"
-	"testing"
 	"time"
 
 	"github.com/go-logr/logr/funcr"
-	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	labels "github.com/mariadb-operator/mariadb-operator/v26/pkg/builder/labels"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/metadata"
-	"github.com/mariadb-operator/mariadb-operator/v26/pkg/refresolver"
-	"github.com/stretchr/testify/require"
+	mariadbv1alpha1 "github.com/mariadb-operator/mariadb-operator/v27/api/v1alpha1"
+	labels "github.com/mariadb-operator/mariadb-operator/v27/pkg/builder/labels"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/metadata"
+	"github.com/mariadb-operator/mariadb-operator/v27/pkg/refresolver"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -22,27 +21,27 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
-func TestPodReplicationReportsNoFailoverCandidates(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
+var _ = Describe("PodReplication", Label("basic"), func() {
+	type test struct {
 		secondaries bool
 		delay       time.Duration
-	}{
-		{name: "all replicas rejected", secondaries: true},
-		{name: "no secondary pods"},
-		{name: "failover delay is still active", secondaries: true, delay: time.Hour},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
+	}
+
+	DescribeTable("reports no failover candidates",
+		func(tc test) {
 			const secretName = "synthetic-root-secret"
 			var messages []string
 			logger := funcr.New(func(_, message string) { messages = append(messages, message) }, funcr.Options{})
-			ctx := log.IntoContext(t.Context(), logger)
+			ctx := log.IntoContext(testCtx, logger)
 
 			scheme := runtime.NewScheme()
-			require.NoError(t, corev1.AddToScheme(scheme))
-			require.NoError(t, mariadbv1alpha1.AddToScheme(scheme))
+			utilruntime.Must(corev1.AddToScheme(scheme))
+			utilruntime.Must(mariadbv1alpha1.AddToScheme(scheme))
 			mdb := &mariadbv1alpha1.MariaDB{
 				ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "test-ns"},
 			}
@@ -52,7 +51,7 @@ func TestPodReplicationReportsNoFailoverCandidates(t *testing.T) {
 			mdb.Spec.Replication = &mariadbv1alpha1.Replication{
 				Enabled: true,
 				Primary: mariadbv1alpha1.PrimaryReplication{
-					AutoFailover: ptr.To(true), PodIndex: ptr.To(0), AutoFailoverDelay: &metav1.Duration{Duration: tt.delay},
+					AutoFailover: ptr.To(true), PodIndex: ptr.To(0), AutoFailoverDelay: &metav1.Duration{Duration: tc.delay},
 				},
 			}
 			mdb.Status.CurrentPrimaryPodIndex = ptr.To(0)
@@ -75,7 +74,7 @@ func TestPodReplicationReportsNoFailoverCandidates(t *testing.T) {
 			}
 			primary := pod("db-0", corev1.ConditionFalse)
 			objects := []client.Object{mdb, primary}
-			if tt.secondaries {
+			if tc.secondaries {
 				// The ready secondary fails credential resolution in the fake client,
 				// allowing the SQL connection rejection path without opening a socket.
 				objects = append(objects, pod("db-1", corev1.ConditionFalse), pod("db-2", corev1.ConditionTrue))
@@ -97,28 +96,31 @@ func TestPodReplicationReportsNoFailoverCandidates(t *testing.T) {
 				refresolver.New(fakeClient), replication, []string{metadata.MariadbAnnotation})
 
 			result, err := controller.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(primary)})
-			require.NoError(t, err)
-			if tt.delay == 0 {
-				require.True(t, result.Requeue) //nolint:staticcheck // Verify the existing exponential-backoff path.
-				require.Zero(t, result.RequeueAfter)
-				require.Len(t, messages, 1)
-				require.Contains(t, messages[0], "Automatic failover could not find a promotion candidate")
-				require.NotContains(t, messages[0], secretName)
-				if tt.secondaries {
-					require.Contains(t, messages[0], `"rejected-replicas"=["db-1: PodNotReady" "db-2: SQLConnectionFailed"]`)
+			Expect(err).NotTo(HaveOccurred())
+			if tc.delay == 0 {
+				Expect(result.Requeue).To(BeTrue()) //nolint:staticcheck // Verify the existing exponential-backoff path.
+				Expect(result.RequeueAfter).To(BeZero())
+				Expect(messages).To(HaveLen(1))
+				Expect(messages[0]).To(ContainSubstring("Automatic failover could not find a promotion candidate"))
+				Expect(messages[0]).NotTo(ContainSubstring(secretName))
+				if tc.secondaries {
+					Expect(messages[0]).To(ContainSubstring(`"rejected-replicas"=["db-1: PodNotReady" "db-2: SQLConnectionFailed"]`))
 				} else {
-					require.Contains(t, messages[0], `"secondary-pods"=0`)
+					Expect(messages[0]).To(ContainSubstring(`"rejected-replicas"=[]`))
 				}
 			} else {
-				require.Equal(t, time.Second, result.RequeueAfter)
-				require.Empty(t, messages)
+				Expect(result.RequeueAfter).To(Equal(time.Second))
+				Expect(messages).To(BeEmpty())
 			}
-			require.Empty(t, recorder.Events)
+			Expect(recorder.Events).To(BeEmpty())
 
-			require.NoError(t, fakeClient.Get(ctx, client.ObjectKeyFromObject(mdb), mdb))
-			require.Equal(t, 0, *mdb.Spec.Replication.Primary.PodIndex)
-			require.Equal(t, 0, *mdb.Status.CurrentPrimaryPodIndex)
-			require.NotNil(t, mdb.Status.CurrentPrimaryFailingSince)
-		})
-	}
-}
+			Expect(fakeClient.Get(ctx, client.ObjectKeyFromObject(mdb), mdb)).To(Succeed())
+			Expect(*mdb.Spec.Replication.Primary.PodIndex).To(Equal(0))
+			Expect(*mdb.Status.CurrentPrimaryPodIndex).To(Equal(0))
+			Expect(mdb.Status.CurrentPrimaryFailingSince).NotTo(BeNil())
+		},
+		Entry("all replicas rejected", test{secondaries: true}),
+		Entry("no secondary pods", test{}),
+		Entry("failover delay is still active", test{secondaries: true, delay: time.Hour}),
+	)
+})

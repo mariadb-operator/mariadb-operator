@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -41,8 +42,11 @@ type NoPromotionCandidatesError struct {
 	RejectedReplicas []string
 }
 
-func (*NoPromotionCandidatesError) Error() string {
-	return "no promotion candidates were found"
+func (e *NoPromotionCandidatesError) Error() string {
+	if len(e.RejectedReplicas) == 0 {
+		return "no promotion candidates were found"
+	}
+	return fmt.Sprintf("no promotion candidates were found: %s", strings.Join(e.RejectedReplicas, ", "))
 }
 
 // FurthestAdvancedReplica finds a candidate to be promoted as primary, taking into account replica status.
@@ -75,9 +79,9 @@ type promotionCandidate struct {
 	gtidCurrentPos *gtid.Gtid
 }
 
-func (f *FailoverHandler) findCandidates(ctx context.Context, pods []corev1.Pod) ([]promotionCandidate, []string) {
-	candidates := make([]promotionCandidate, 0, len(pods))
-	rejected := make([]string, 0, len(pods))
+func (f *FailoverHandler) findCandidates(ctx context.Context, pods []corev1.Pod) (candidates []promotionCandidate, rejected []string) {
+	candidates = make([]promotionCandidate, 0, len(pods))
+	rejected = make([]string, 0, len(pods))
 	for _, pod := range pods {
 		podLogger := f.logger.WithValues("name", pod.Name)
 		reject := func(reason string) {
