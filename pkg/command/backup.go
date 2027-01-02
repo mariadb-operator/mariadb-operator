@@ -326,10 +326,7 @@ func (b *BackupCommand) MariadbBackup(mariadb *mariadbv1alpha1.MariaDB, backupFi
 func (b *BackupCommand) MariadbBackupMeta() *Command {
 	cmds := []string{
 		"set -euo pipefail",
-		fmt.Sprintf(`if [ -d %[1]s ]; then
-	echo "💾 Cleaning up backup directory";
-	rm -rf %[1]s
-fi`, b.BackupFullDirPath),
+		cleanupDirCmd(b.BackupFullDirPath),
 		"echo 💾 Creating backup directory",
 		fmt.Sprintf(
 			"mkdir -p %s",
@@ -481,6 +478,8 @@ fi`
 
 	cmds := []string{
 		"set -euo pipefail",
+		// mbstream does not overwrite files, so leftovers from a failed attempt would make every retry fail.
+		cleanupDirCmd(b.BackupFullDirPath),
 		"echo 💾 Extracting backup",
 		fmt.Sprintf(
 			"mkdir -p %s",
@@ -506,6 +505,13 @@ fi`
 	}...)
 	cmds = append(cmds, copyBinlogMetaCmds(b.BackupFullDirPath, dataDirPath)...)
 	return NewBashCommand(cmds), nil
+}
+
+func cleanupDirCmd(dir string) string {
+	return fmt.Sprintf(`if [ -d %[1]s ]; then
+	echo "💾 Cleaning up backup directory";
+	rm -rf %[1]s
+fi`, dir)
 }
 
 func (b *BackupCommand) MariadbOperatorPITR(strictMode bool) (*Command, error) {
