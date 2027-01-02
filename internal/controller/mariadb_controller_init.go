@@ -295,6 +295,16 @@ func (r *MariaDBReconciler) reconcileRollingInitJobs(ctx context.Context, mariad
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	// Every Pod's restore runs at once; the StatefulSet below still grows one Pod at a time.
+	if result, err := r.createInitJobs(
+		ctx,
+		mariadb,
+		max(fromIndex, lastRestoredPodIndex+1),
+		logger,
+		restoreOpts...,
+	); !result.IsZero() || err != nil {
+		return result, err
+	}
 
 	return r.forEachMariaDBPod(mariadb, fromIndex, func(podIndex int) (ctrl.Result, error) {
 		physicalBackupKey := mariadb.PhysicalBackupInitJobKey(podIndex)
@@ -336,6 +346,42 @@ func (r *MariaDBReconciler) lastRestoredPodIndex(ctx context.Context, mariadb *m
 		return -1, fmt.Errorf("error getting StatefulSet: %v", err)
 	}
 	return int(ptr.Deref(sts.Spec.Replicas, 0)) - 1, nil
+}
+
+func (r *MariaDBReconciler) createInitJobs(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB, fromIndex int,
+	logger logr.Logger, restoreOpts ...builder.RestoreOpt) (ctrl.Result, error) {
+	opts := builder.RestoreOpts{}
+	for _, setOpt := range restoreOpts {
+		if err := setOpt(&opts); err != nil {
+			return ctrl.Result{}, fmt.Errorf("error setting restore option: %v", err)
+		}
+	}
+	// Jobs sharing a staging volume extract the backup into the same directory, so they keep running one at a time.
+	if opts.Volume == nil || opts.Volume.EmptyDir == nil {
+		return ctrl.Result{}, nil
+	}
+
+	created := false
+	for podIndex := fromIndex; podIndex < int(mariadb.Spec.Replicas); podIndex++ {
+		key := mariadb.PhysicalBackupInitJobKey(podIndex)
+		var job batchv1.Job
+		err := r.Get(ctx, key, &job)
+		if err == nil {
+			continue
+		}
+		if !apierrors.IsNotFound(err) {
+			return ctrl.Result{}, fmt.Errorf("error getting PhysicalBackup init job: %v", err)
+		}
+		logger.Info("Creating PhysicalBackup init job", "name", key.Name)
+		if err := r.createInitJob(ctx, mariadb, key, podIndex, restoreOpts...); err != nil {
+			return ctrl.Result{}, err
+		}
+		created = true
+	}
+	if created {
+		return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
+	}
+	return ctrl.Result{}, nil
 }
 
 func (r *MariaDBReconciler) reconcileAndWaitForInitJob(ctx context.Context, mariadb *mariadbv1alpha1.MariaDB,
